@@ -23,17 +23,23 @@ DEFAULT_CITY = "Riyadh"
 DEFAULT_COUNTRY = "Saudi Arabia"
 
 
-def _current_uid() -> str:
+def _current_access():
     token = get_access_token()
     if token is None or not token.subject:
         raise ToolError("This tool needs a signed-in S Locator account.")
-    return token.subject
+    return token
+
+
+def _current_uid() -> str:
+    return _current_access().subject
 
 
 def register_lookup_tools(mcp: FastMCP, backend: BackendClient) -> None:
     async def call(path: str, body: dict[str, Any], message: str) -> Any:
         try:
-            payload = await backend.call(_current_uid(), path, body, message=message)
+            payload = await backend.call(
+                _current_access().token, path, body, message=message
+            )
         except BackendError as error:
             raise ToolError(str(error)) from error
         return limit_payload(payload, backend.max_result_chars)

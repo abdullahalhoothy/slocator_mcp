@@ -1,22 +1,13 @@
 {
   "environment": "development",
   "public_base_url": "http://localhost:8100",
-  "issuer_url": null,
-  "resource_url": null,
+  "authorization_server_url": "http://localhost:8100",
+  "resource_name": "S Locator",
   "service_documentation_url": "https://app.s-locator.com",
   "backend_url": "http://localhost:8000",
   "backend_timeout_seconds": 30.0,
   "max_result_chars": 30000,
   "scopes": "mcp:read",
-  "allow_dynamic_registration": true,
-  "access_token_ttl_seconds": 3600,
-  "refresh_token_ttl_seconds": 2592000,
-  "auth_code_ttl_seconds": 300,
-  "login_request_ttl_seconds": 600,
-  "state_store_url": "",
-  "log_level": "INFO",
-  "login_page_title": "Connect S Locator",
-  "login_device_name": "Slocator MCP",
   "port": 8100,
-  "secrets_dir": "secrets"
+  "log_level": "INFO"
 }

@@ -14,9 +14,6 @@ RUN uv sync --frozen --no-install-project --no-dev
 
 COPY src ./src
 COPY config.json README.md ./
-# Secrets are written into the build context by the deploy workflow, matching
-# how the other services in the stack receive theirs.
-COPY secrets ./secrets
 RUN uv sync --frozen --no-dev
 
 # secrets/ is mounted at runtime, never baked into the image.

@@ -1,8 +1,7 @@
-"""Wiring tests: the discovery documents clients actually read.
+"""Wiring tests for the resource-server half of the OAuth contract.
 
-These are the checks that catch a broken connector before a client ever tries:
-wrong resource identifier, missing PKCE support, or a 401 without the
-``resource_metadata`` hint that starts OAuth discovery.
+This service no longer serves the authorization flow, so what matters here is
+that it advertises the right authorization server and demands a token.
 """
 
 from __future__ import annotations
@@ -13,29 +12,31 @@ from slocator_mcp.app import build_app
 from slocator_mcp.config_factory import McpConfig
 
 BASE_URL = "https://mcp.s-locator.com"
+AUTH_URL = "https://auth.s-locator.com"
 
 
 def _client() -> TestClient:
-    settings = McpConfig(public_base_url=BASE_URL, signing_key="x" * 40)
+    settings = McpConfig(
+        public_base_url=BASE_URL,
+        authorization_server_url=AUTH_URL,
+    )
     return TestClient(build_app(settings))
 
 
-def test_protected_resource_metadata_points_at_the_mcp_endpoint() -> None:
+def test_protected_resource_metadata_points_at_this_endpoint() -> None:
     with _client() as client:
-        response = client.get("/.well-known/oauth-protected-resource/mcp")
+        body = client.get("/.well-known/oauth-protected-resource/mcp").json()
 
-    assert response.status_code == 200
-    assert response.json()["resource"] == f"{BASE_URL}/mcp"
+    assert body["resource"] == f"{BASE_URL}/mcp"
+    assert body["authorization_servers"] == [AUTH_URL]
 
 
-def test_authorization_server_metadata_advertises_pkce_and_registration() -> None:
+def test_authorization_server_metadata_is_not_served_here() -> None:
+    """Discovery belongs to auth-service; serving it from two places invites drift."""
     with _client() as client:
-        body = client.get("/.well-known/oauth-authorization-server").json()
+        response = client.get("/.well-known/oauth-authorization-server")
 
-    assert "S256" in body["code_challenge_methods_supported"]
-    assert body["authorization_endpoint"].endswith("/authorize")
-    assert body["token_endpoint"].endswith("/token")
-    assert body["registration_endpoint"].endswith("/register")
+    assert response.status_code == 404
 
 
 def test_unauthenticated_request_challenges_with_resource_metadata() -> None:
@@ -48,11 +49,18 @@ def test_unauthenticated_request_challenges_with_resource_metadata() -> None:
     assert "resource_metadata=" in response.headers["www-authenticate"]
 
 
-def test_login_rejects_unknown_request_id() -> None:
+def test_invalid_bearer_token_is_rejected() -> None:
     with _client() as client:
-        response = client.get("/login", params={"request": "not-a-real-request"})
+        response = client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            headers={
+                "Authorization": "Bearer not-a-firebase-token",
+                "Accept": "application/json, text/event-stream",
+            },
+        )
 
-    assert response.status_code == 400
+    assert response.status_code == 401
 
 
 def test_healthcheck() -> None:
