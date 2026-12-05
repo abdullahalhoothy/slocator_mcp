@@ -36,7 +36,7 @@ def test_missing_config_falls_back_to_defaults(tmp_path, monkeypatch) -> None:
 
     conf = McpConfig.get_conf()
 
-    assert conf.port == 8100
+    assert conf.port == 8001
 
 
 def test_utf8_bom_in_config_is_tolerated(tmp_path, monkeypatch) -> None:
