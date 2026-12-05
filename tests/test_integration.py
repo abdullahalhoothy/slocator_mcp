@@ -1,55 +1,47 @@
 """End-to-end wiring: an authorized request reaches the tool registry.
 
-This is the check that catches a broken auth integration before a real client
-tries it — discovery documents can be perfect while the MCP endpoint still
-rejects a token it issued itself.
+The token verifier is injected so the test does not depend on Google's
+certificate endpoint; everything above it — provider construction, protected
+resource metadata, the MCP mount and the tool schemas — is the real thing.
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
 
-from mcp.server.auth.provider import AuthorizationParams
-from mcp.shared.auth import OAuthClientInformationFull
+from fastmcp.server.auth import AccessToken, TokenVerifier
 from starlette.testclient import TestClient
 
 from slocator_mcp.app import build_app
 from slocator_mcp.config_factory import McpConfig
 
 BASE_URL = "https://mcp.s-locator.com"
-REDIRECT = "https://claude.ai/api/mcp/auth_callback"
+AUTH_URL = "https://auth.s-locator.com"
+
+
+class StubVerifier(TokenVerifier):
+    async def verify_token(self, token: str) -> AccessToken | None:
+        if token != "stub-token":
+            return None
+        return AccessToken(
+            token=token,
+            client_id="stub",
+            scopes=["mcp:read"],
+            expires_at=None,
+            resource=None,
+            subject="uid-1",
+            claims={"email": "person@example.com"},
+        )
 
 
 def _app():
-    return build_app(McpConfig(public_base_url=BASE_URL, signing_key="x" * 40))
-
-
-async def _access_token(app) -> str:
-    provider = app.state.oauth_provider
-    client = OAuthClientInformationFull(
-        client_id="integration-client",
-        redirect_uris=[REDIRECT],
-        grant_types=["authorization_code", "refresh_token"],
-        response_types=["code"],
-        token_endpoint_auth_method="none",
-        scope="mcp:read",
+    return build_app(
+        McpConfig(
+            public_base_url=BASE_URL,
+            authorization_server_url=AUTH_URL,
+        ),
+        verifier=StubVerifier(base_url=BASE_URL),
     )
-    await provider.register_client(client)
-    params = AuthorizationParams(
-        state=None,
-        scopes=["mcp:read"],
-        code_challenge="E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-        redirect_uri=REDIRECT,
-        redirect_uri_provided_explicitly=True,
-        resource=None,
-    )
-    url = await provider.authorize(client, params)
-    request = await provider.take_login_request(url.split("request=", 1)[1])
-    code = await provider.issue_authorization_code(request, subject="uid-1", email=None)
-    authorization_code = await provider.load_authorization_code(client, code)
-    token = await provider.exchange_authorization_code(client, authorization_code)
-    return token.access_token
 
 
 def _rpc_payload(response) -> dict:
@@ -61,13 +53,12 @@ def _rpc_payload(response) -> dict:
     return response.json()
 
 
-def _list_tools(app) -> dict[str, dict]:
-    token = asyncio.run(_access_token(app))
+def _list_tools() -> dict[str, dict]:
     headers = {
-        "Authorization": f"Bearer {token}",
+        "Authorization": "Bearer stub-token",
         "Accept": "application/json, text/event-stream",
     }
-    with TestClient(app) as client:
+    with TestClient(_app()) as client:
         response = client.post(
             "/mcp",
             json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
@@ -78,9 +69,7 @@ def _list_tools(app) -> dict[str, dict]:
 
 
 def test_authorized_request_lists_the_v1_tools() -> None:
-    tools = _list_tools(_app())
-
-    assert set(tools) == {
+    assert set(_list_tools()) == {
         "list_areas",
         "get_area_details",
         "get_area_boundaries",
@@ -90,7 +79,7 @@ def test_authorized_request_lists_the_v1_tools() -> None:
 
 
 def test_tool_schemas_are_usable_by_a_model() -> None:
-    analyze = _list_tools(_app())["analyze_area"]
+    analyze = _list_tools()["analyze_area"]
 
     assert analyze["description"].strip()
     assert analyze["inputSchema"]["type"] == "object"

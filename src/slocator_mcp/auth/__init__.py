@@ -1,6 +1,5 @@
-"""Authorization server, sign-in page and the Firebase identity bridge."""
+"""Token verification for the MCP resource server."""
 
-from .firebase import FirebaseIdentity, FirebaseUser
-from .provider import SlocatorOAuthProvider
+from .verifier import IntrospectionTokenVerifier
 
-__all__ = ["FirebaseIdentity", "FirebaseUser", "SlocatorOAuthProvider"]
+__all__ = ["IntrospectionTokenVerifier"]
