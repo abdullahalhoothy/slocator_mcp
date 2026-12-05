@@ -33,8 +33,8 @@ class McpConfig:
 
     # Public identity of this resource server. The OAuth flow itself is served
     # by auth-service, which may share this origin or live elsewhere.
-    public_base_url: str = "http://localhost:8100"
-    authorization_server_url: str = "http://localhost:8100"
+    public_base_url: str = "http://localhost:8001"
+    authorization_server_url: str = "http://localhost:8001"
     resource_name: str = "S Locator"
     service_documentation_url: str = "https://app.s-locator.com"
 
@@ -43,7 +43,7 @@ class McpConfig:
     max_result_chars: int = 30_000
 
     scopes: str = "mcp:read"
-    port: int = 8100
+    port: int = 8001
     log_level: str = "INFO"
 
     @classmethod
