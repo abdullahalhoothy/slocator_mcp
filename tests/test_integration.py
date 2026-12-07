@@ -8,6 +8,7 @@ resource metadata, the MCP mount and the tool schemas — is the real thing.
 from __future__ import annotations
 
 import json
+from importlib.metadata import version
 
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from starlette.testclient import TestClient
@@ -78,6 +79,31 @@ def test_authorized_request_lists_the_v1_tools() -> None:
     }
 
 
+def test_server_identity_is_ours_not_the_framework_s() -> None:
+    headers = {
+        "Authorization": "Bearer stub-token",
+        "Accept": "application/json, text/event-stream",
+    }
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "pytest", "version": "0"},
+        },
+    }
+    with TestClient(_app()) as client:
+        response = client.post("/mcp", json=payload, headers=headers)
+
+    assert response.status_code == 200, response.text
+    server_info = _rpc_payload(response)["result"]["serverInfo"]
+    assert server_info["name"] == "slocator"
+    assert server_info["version"] == version("slocator-mcp")
+    assert server_info["websiteUrl"] == "https://s-locator.com"
+
+
 def test_tool_schemas_are_usable_by_a_model() -> None:
     analyze = _list_tools()["analyze_area"]
 
@@ -87,3 +113,26 @@ def test_tool_schemas_are_usable_by_a_model() -> None:
     assert "polygons" in properties
     assert "sample" in properties
     assert "polygons" in analyze["inputSchema"]["required"]
+
+
+def test_every_tool_declares_a_title_and_risk_annotations() -> None:
+    """Directory review reads titles and hints, not prose descriptions."""
+    for name, tool in _list_tools().items():
+        annotations = tool.get("annotations") or {}
+        assert tool.get("title"), f"{name}: no title"
+        assert annotations.get("title") == tool["title"], f"{name}: title mismatch"
+        assert annotations.get("readOnlyHint") is not None, f"{name}: readOnlyHint"
+        assert annotations.get("destructiveHint") is not None, f"{name}: destructiveHint"
+        assert annotations.get("openWorldHint") is not None, f"{name}: openWorldHint"
+
+
+def test_paid_analysis_is_not_advertised_as_read_only() -> None:
+    """analyze_area consumes credits, so clients must not treat it as a safe read."""
+    tools = _list_tools()
+
+    assert tools["analyze_area"]["annotations"]["readOnlyHint"] is False
+    assert tools["analyze_area"]["annotations"]["destructiveHint"] is False
+    assert tools["analyze_area"]["annotations"]["openWorldHint"] is False
+
+    for name in ("list_areas", "get_area_details", "get_area_boundaries", "find_places"):
+        assert tools[name]["annotations"]["readOnlyHint"] is True

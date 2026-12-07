@@ -62,6 +62,12 @@ Two things this server does not do, both by design:
 A plugin package — the same URL plus a skill, for one-click install from a
 marketplace — can be added later; nothing in the server depends on one.
 
+**Directory listing** — every tool declares a human-readable `title` and MCP
+`annotations`. The four lookup tools are `readOnlyHint: true`; `analyze_area` is
+`readOnlyHint: false` because a non-sample run consumes the user's credits, so
+clients warn before calling it. Those hints must stay truthful: directory review
+compares them against the tool descriptions.
+
 ## Status
 
 Read-only v1 is implemented and tested: five tools, a resource server with no
@@ -101,6 +107,7 @@ read from the environment and there is no secrets directory.
 | `public_base_url` | This server's public origin; the resource URL is `<base>/mcp`. |
 | `authorization_server_url` | `auth-service`; also where tokens are introspected. |
 | `backend_url` | `backend2` base URL. |
+| `website_url` | Marketing site advertised in `serverInfo` and directory listings. |
 | `port` | Listen port. |
 | `max_result_chars` | Tool result budget, default 30,000. |
 | `scopes` | Advertised scopes, default `mcp:read`. |

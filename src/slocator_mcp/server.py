@@ -7,9 +7,16 @@ it from tool names alone.
 
 from __future__ import annotations
 
+from importlib.metadata import version
+
 from fastmcp import FastMCP
 
 from .config_factory import McpConfig
+
+# Reported in serverInfo; FastMCP would otherwise advertise its own version.
+# The package is always installed (uv sync locally, uv sync in the image), so a
+# missing distribution means a broken environment and should fail loudly.
+SERVER_VERSION = version("slocator-mcp")
 
 INSTRUCTIONS = """\
 You are connected to S Locator, a Saudi location-intelligence platform.
@@ -42,6 +49,8 @@ def build_server(*, settings: McpConfig, provider, lifespan) -> FastMCP:
     return FastMCP(
         name="slocator",
         instructions=INSTRUCTIONS,
+        version=SERVER_VERSION,
+        website_url=settings.website_url,
         auth=provider,
         lifespan=lifespan,
     )
