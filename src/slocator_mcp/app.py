@@ -11,6 +11,7 @@ from starlette.responses import JSONResponse
 from .auth import IntrospectionTokenVerifier
 from .backend import BackendClient
 from .config_factory import CONF, McpConfig
+from .docs import register_docs_routes
 from .log import configure as configure_logging
 from .log import get_logger
 from .server import build_server
@@ -37,7 +38,7 @@ def build_app(settings: McpConfig | None = None, verifier=None):
         base_url=settings.public_base_url,
         scopes_supported=settings.scope_list,
         resource_name=settings.resource_name,
-        resource_documentation=settings.service_documentation_url,
+        resource_documentation=settings.docs_url,
     )
     backend = BackendClient(
         settings.backend_url,
@@ -62,6 +63,7 @@ def build_app(settings: McpConfig | None = None, verifier=None):
 
     mcp = build_server(settings=settings, provider=provider, lifespan=lifespan)
     register_lookup_tools(mcp, backend)
+    register_docs_routes(mcp, settings)
 
     @mcp.custom_route("/healthz", methods=["GET"])
     async def healthz(_request: Request) -> JSONResponse:

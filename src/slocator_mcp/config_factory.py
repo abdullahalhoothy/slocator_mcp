@@ -14,7 +14,7 @@ from pathlib import Path
 CONFIG_FILENAME = "config.json"
 
 
-def _project_root() -> Path:
+def project_root() -> Path:
     """Locate the directory holding ``config.json``.
 
     Checked in order because the service runs from a checkout during development
@@ -36,7 +36,7 @@ class McpConfig:
     public_base_url: str = "http://localhost:8001"
     authorization_server_url: str = "http://localhost:8001"
     resource_name: str = "S Locator"
-    service_documentation_url: str = "https://app.s-locator.com"
+    service_documentation_url: str = ""
     website_url: str = "https://s-locator.com"
 
     backend_url: str = "http://localhost:8000"
@@ -50,7 +50,7 @@ class McpConfig:
     @classmethod
     def get_conf(cls) -> McpConfig:
         conf = cls()
-        config_path = _project_root() / CONFIG_FILENAME
+        config_path = project_root() / CONFIG_FILENAME
         if not config_path.is_file():
             return conf
         # utf-8-sig tolerates a BOM, which Windows editors add by default.
@@ -68,6 +68,11 @@ class McpConfig:
     @property
     def resource(self) -> str:
         return f"{self.public_base_url.rstrip('/')}/mcp"
+
+    @property
+    def docs_url(self) -> str:
+        """Where the connector guide is published, served by this service."""
+        return self.service_documentation_url or f"{self.public_base_url.rstrip('/')}/docs"
 
     @property
     def scope_list(self) -> list[str]:

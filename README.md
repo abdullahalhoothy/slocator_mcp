@@ -132,11 +132,26 @@ This server never validates a token itself and never stores one; it asks
 handled by `auth-service` (`/oauth/token`, `grant_type=refresh_token`), which wraps
 Firebase's own refresh endpoint.
 
+## Documentation
+
+`docs/mcp-connector.md` is the connector guide, and this service renders it at
+`/docs` so publishing documentation never depends on another repository's deploy.
+The page is generated once at startup: edit the markdown, redeploy, done. The
+markdown keeps a YAML header for other tools; the renderer strips it.
+
+`service_documentation_url` in `config.json` may override the published location.
+Left empty, it resolves to `<public_base_url>/docs`, which is what the protected
+resource metadata advertises.
+
+The privacy policy and terms of service are product-level pages on the marketing
+site (`www.s-locator.com/en/privacy` and `/en/terms`), not part of this service.
+
 ## Validate before deploying
 
 1. `curl` `/.well-known/oauth-protected-resource/mcp` and
    `/.well-known/oauth-authorization-server`; confirm `resource`, `S256` and
    `registration_endpoint`.
+2. `curl` `/docs` and confirm real HTML comes back without a token.
 2. Confirm an anonymous `POST /mcp` returns `401` with a `WWW-Authenticate`
    header containing `resource_metadata=`.
 3. Run the [MCP Inspector](https://modelcontextprotocol.io/docs/tools/inspector)
@@ -201,13 +216,15 @@ protected-resource metadata and `/healthz` here.
 
 ```
 src/slocator_mcp/
-  app.py            ASGI assembly (MCP mount + health check)
+  app.py            ASGI assembly (MCP mount, docs and health check)
   server.py         FastMCP instance and model instructions
+  docs.py           Renders docs/mcp-connector.md at /docs
   config_factory.py config.json loader
   shape.py          Tool result size shaping
   auth/             Token introspection client (no Firebase knowledge)
   backend/          backend2 HTTP client and envelope decryption
   tools/            MCP tool definitions
+docs/               Connector guide, the source of the /docs page
 config.json         Non-secret settings
 scripts/            Local run helper
 ```
