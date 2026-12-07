@@ -4,6 +4,7 @@
   "authorization_server_url": "http://localhost:8001",
   "resource_name": "S Locator",
   "service_documentation_url": "https://app.s-locator.com",
+  "website_url": "https://s-locator.com",
   "backend_url": "http://localhost:8000",
   "backend_timeout_seconds": 30.0,
   "max_result_chars": 30000,

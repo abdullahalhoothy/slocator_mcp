@@ -1,8 +1,10 @@
-"""Read-only location intelligence tools.
+"""Location intelligence tools.
 
 These are the v1 surface: area discovery, boundaries, area intelligence and place
-lookup. Every tool is independent so clients that filter tools (for example
-OpenAI's ``allowed_tools``) still get a coherent subset.
+lookup. No tool writes platform data, but ``analyze_area`` is still flagged as
+non-read-only because a paid run consumes the user's credits. Every tool is
+independent so clients that filter tools (for example OpenAI's ``allowed_tools``)
+still get a coherent subset.
 """
 
 from __future__ import annotations
@@ -12,12 +14,38 @@ from typing import Any
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_access_token
+from mcp.types import ToolAnnotations
 
 from ..backend import BackendClient, BackendError
 from ..log import get_logger
 from ..shape import limit_payload
 
 logger = get_logger(__name__)
+
+READ_ONLY = ToolAnnotations(
+    readOnlyHint=True,
+    destructiveHint=False,
+    idempotentHint=True,
+    openWorldHint=False,
+)
+# Paid analyses change account state (credits are consumed), so they are not
+# read-only and must be confirmed by the user before running.
+BILLABLE = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=False,
+    idempotentHint=False,
+    openWorldHint=False,
+)
+
+
+def _annotations(title: str, base: ToolAnnotations) -> ToolAnnotations:
+    """Carry the title inside the annotations as well as on the tool.
+
+    The directory policy names ``title`` as a tool annotation, while the MCP
+    schema also allows a top-level ``Tool.title``; clients differ in which one
+    they read, so both are populated.
+    """
+    return base.model_copy(update={"title": title})
 
 DEFAULT_CITY = "Riyadh"
 DEFAULT_COUNTRY = "Saudi Arabia"
@@ -44,7 +72,13 @@ def register_lookup_tools(mcp: FastMCP, backend: BackendClient) -> None:
             raise ToolError(str(error)) from error
         return limit_payload(payload, backend.max_result_chars)
 
-    @mcp.tool
+    def lookup_tool(title: str, *, billable: bool = False):
+        return mcp.tool(
+            title=title,
+            annotations=_annotations(title, BILLABLE if billable else READ_ONLY),
+        )
+
+    @lookup_tool("List Areas")
     async def list_areas(
         query: str = "",
         limit: int = 50,
@@ -73,7 +107,7 @@ def register_lookup_tools(mcp: FastMCP, backend: BackendClient) -> None:
             "List districts",
         )
 
-    @mcp.tool
+    @lookup_tool("Get Area Details")
     async def get_area_details(
         district_id: int,
         city_name: str = DEFAULT_CITY,
@@ -92,7 +126,7 @@ def register_lookup_tools(mcp: FastMCP, backend: BackendClient) -> None:
             "District detail",
         )
 
-    @mcp.tool
+    @lookup_tool("Get Area Boundaries")
     async def get_area_boundaries(
         district_ids: list[int],
         dissolve: bool = False,
@@ -118,7 +152,7 @@ def register_lookup_tools(mcp: FastMCP, backend: BackendClient) -> None:
             "District boundaries",
         )
 
-    @mcp.tool
+    @lookup_tool("Analyze Area", billable=True)
     async def analyze_area(
         polygons: dict[str, Any],
         population: bool = True,
@@ -161,7 +195,7 @@ def register_lookup_tools(mcp: FastMCP, backend: BackendClient) -> None:
             "Area intelligence",
         )
 
-    @mcp.tool
+    @lookup_tool("Find Places")
     async def find_places(
         polygons: dict[str, Any],
         boolean_query: str = "",

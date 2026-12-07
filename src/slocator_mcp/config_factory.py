@@ -37,6 +37,7 @@ class McpConfig:
     authorization_server_url: str = "http://localhost:8001"
     resource_name: str = "S Locator"
     service_documentation_url: str = "https://app.s-locator.com"
+    website_url: str = "https://s-locator.com"
 
     backend_url: str = "http://localhost:8000"
     backend_timeout_seconds: float = 30.0
