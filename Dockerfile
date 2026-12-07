@@ -13,6 +13,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --no-dev
 
 COPY src ./src
+COPY docs ./docs
 COPY config.json README.md ./
 RUN uv sync --frozen --no-dev
 
