@@ -46,17 +46,13 @@ def fit_boundaries(payload: dict[str, Any], max_chars: int) -> dict[str, Any]:
         if _size(simplified) <= max_chars:
             return simplified
 
-    # Last resort: keep properties, drop geometry, but say so explicitly.
-    return {
-        **payload,
-        "features": [
-            {**f, "geometry": None} for f in features
-        ],
-        "_note": (
-            "Boundary too large even after simplification; coordinates omitted. "
-            "Request fewer districts at a time."
-        ),
-    }
+    # Nothing fits. Null geometry would look like a successful result and then
+    # break every tool that consumes it, so refuse instead.
+    raise ToolError(
+        f"The outline for {len(features)} districts is too large to return "
+        "even after simplification. Request fewer districts, or set "
+        "dissolve=true to merge them into one outline."
+    )
 
 
 def register(mcp: FastMCP, ctx: ToolContext) -> None:
@@ -72,7 +68,8 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         Accepts several district ids; set ``dissolve`` to merge them into a
         single outline that can be passed straight to analyze/find-places
         tools. Large outlines are simplified (and flagged) rather than
-        truncated, so the result is always usable downstream.
+        truncated. If even that will not fit, the call fails rather than
+        returning an outline without coordinates.
         """
         if not district_ids:
             raise ToolError("Provide at least one district id.")

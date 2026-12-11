@@ -15,7 +15,7 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
 from .annotations import billable
-from .context import DEFAULT_COUNTRY, ToolContext, require_city
+from .context import DEFAULT_COUNTRY, ToolContext
 from .geo import validate_polygons
 from .intelligence import fetch_intelligence
 
@@ -50,7 +50,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
     @mcp.tool(**billable("Analyze Demographics"))
     async def analyze_demographics(
         polygons: dict[str, Any],
-        city_name: str,
+        city_name: str = "",
         population: bool = True,
         income: bool = True,
         sample: bool = True,
@@ -64,8 +64,9 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         ``sample=False`` for complete figures (billed to the user's account).
         Each layer states its units and sample size, and reports
         ``has_data=False`` explicitly when the area has no coverage.
+        ``city_name`` is optional context; the polygon defines the area.
         """
-        city = require_city(city_name)
+        city = (city_name or "").strip()
         validate_polygons(polygons)
         layers = []
         if population:
@@ -90,7 +91,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
     @mcp.tool(**billable("Analyze Real Estate"))
     async def analyze_real_estate(
         polygons: dict[str, Any],
-        city_name: str,
+        city_name: str = "",
         sample: bool = True,
         zoom_level: int = 12,
         country_name: str = DEFAULT_COUNTRY,
@@ -100,9 +101,10 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         ``polygons`` is a GeoJSON FeatureCollection. Defaults to the free
         ``sample`` preview; set ``sample=False`` for complete figures
         (billed). Units are stated in the result; ``has_data=False`` means
-        the area has no real-estate coverage.
+        the area has no real-estate coverage. ``city_name`` is optional
+        context; the polygon defines the area.
         """
-        city = require_city(city_name)
+        city = (city_name or "").strip()
         validate_polygons(polygons)
         result = await fetch_intelligence(
             ctx, polygons, layer="real_estate", city_name=city,

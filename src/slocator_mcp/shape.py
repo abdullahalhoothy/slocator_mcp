@@ -34,9 +34,35 @@ def _dumps(value: Any) -> str:
 
 
 def _cap_lists(value: Any, cap: int, dropped: list[int]) -> Any:
-    """Keep at most *cap* items per list, counting what was discarded."""
+    """Keep at most *cap* items per list, counting what was discarded.
+
+    A shortened list must not keep counters describing the full one: a payload
+    claiming ``returned_count: 196`` beside 50 rows is worse than one that is
+    obviously truncated.
+    """
     if isinstance(value, dict):
-        return {key: _cap_lists(item, cap, dropped) for key, item in value.items()}
+        out: dict[str, Any] = {}
+        shortened = False
+        for key, item in value.items():
+            trimmed = _cap_lists(item, cap, dropped)
+            if (
+                isinstance(item, list)
+                and isinstance(trimmed, list)
+                and len(trimmed) < len(item)
+            ):
+                shortened = True
+            out[key] = trimmed
+        if shortened:
+            if "complete" in out:
+                out["complete"] = False
+            for key in ("places", "districts"):
+                items = out.get(key)
+                if isinstance(items, list) and isinstance(
+                    out.get("returned_count"), int
+                ):
+                    out["returned_count"] = len(items)
+                    break
+        return out
     if isinstance(value, list):
         kept = value[:cap]
         dropped[0] += len(value) - len(kept)
@@ -70,7 +96,7 @@ def limit_payload(payload: Any, max_chars: int) -> Any:
             return {
                 "_note": (
                     f"Truncated to fit the server's result limit: {dropped[0]} "
-                    "list items dropped. Narrow the request (smaller polygon, "
+                    "list items dropped. Narrow the request (smaller area, "
                     "fewer categories, lower limit) for complete data."
                 ),
                 "truncated": True,
@@ -80,7 +106,7 @@ def limit_payload(payload: Any, max_chars: int) -> Any:
     return {
         "_note": (
             "Result is too large to return even in reduced form. Narrow the "
-            "request (smaller polygon, fewer categories, lower limit)."
+            "request (smaller area, fewer categories, lower limit)."
         ),
         "truncated": True,
     }

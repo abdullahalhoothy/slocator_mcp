@@ -110,6 +110,15 @@ def test_small_boundaries_pass_through_unchanged():
     assert fit_boundaries(payload, max_chars=100_000) is payload
 
 
+def test_boundaries_that_cannot_fit_fail_rather_than_lose_geometry():
+    # Returning features with geometry=None looks like success but breaks
+    # every tool downstream that consumes the outline.
+    payload = _big_boundary()
+
+    with pytest.raises(ToolError, match="too large to return"):
+        fit_boundaries(payload, max_chars=50)
+
+
 # --- intelligence normalisation ---------------------------------------------
 
 def test_normalise_intelligence_strips_internal_fields_and_states_units():
