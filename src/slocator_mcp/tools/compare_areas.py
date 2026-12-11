@@ -23,7 +23,6 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
 from .annotations import read_only
-from .competitor_summary import aggregate_places
 from .context import DEFAULT_COUNTRY, ToolContext, require_city
 from .districts import fetch_district, public_district
 from .geo import circle_polygon, feature_collection, polygon_feature
@@ -35,16 +34,20 @@ DEFAULT_LAYERS = ("population", "real_estate")
 MAX_DISTRICTS = 3
 
 
-def derive_coverage(layers: dict[str, dict[str, Any]]) -> dict[str, bool | None]:
+def derive_coverage(
+    layers: dict[str, dict[str, Any]],
+) -> dict[str, bool | str | None]:
     """Coverage for the layers actually fetched.
 
-    ``None`` means "not asked for", which is different from ``False``
-    ("asked for, no data"). A layer whose lookup errored is also ``None``,
-    because a failure is not a coverage gap.
+    ``None`` = not asked for, ``True``/``False`` = asked and answered,
+    ``"failed"`` = asked but the lookup errored, so coverage is unknown.
+    A failed lookup must never read as "no data".
     """
-    coverage: dict[str, bool | None] = {name: None for name in LAYERS}
+    coverage: dict[str, bool | str | None] = {name: None for name in LAYERS}
     for name, layer in layers.items():
-        coverage[name] = None if layer.get("error") else bool(layer.get("has_data"))
+        coverage[name] = (
+            "failed" if layer.get("error") else bool(layer.get("has_data"))
+        )
     # No "places" entry: whether a district has places can only be answered
     # by running a search, and the competitor row already reports that.
     return coverage
@@ -92,7 +95,7 @@ async def _one_district(
 
     fetched = dict(await asyncio.gather(*(_layer(name) for name in layers)))
 
-    competitors: dict[str, Any] = {"total": None}
+    competitors: dict[str, Any] = {"total_count": None}
     if not category:
         competitors["note"] = "No category given, so competitors were not compared."
     else:
@@ -102,8 +105,11 @@ async def _one_district(
                 ctx, placeholder, boolean_query=category, city_name=city,
                 country_name=country_name, district_ids=[district_id],
             )
-            competitors = aggregate_places(found.get("features", []))
-            competitors["complete"] = found.get("complete")
+            # The backend's own count; no derived rating or price statistics.
+            competitors = {
+                "total_count": found.get("total_count"),
+                "complete": found.get("complete"),
+            }
         except ToolError as error:
             competitors["note"] = f"Competitor lookup failed: {error}"
 
@@ -119,12 +125,12 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
     @mcp.tool(**read_only("Compare Areas"))
     async def compare_areas(
         district_ids: list[int],
-        city_name: str | None = None,
+        city_name: str,
         category: str = "",
         layers: list[str] | None = None,
         country_name: str = DEFAULT_COUNTRY,
     ) -> Any:
-        """Compare 2–3 districts on competitors and sample demographics.
+        """Compare up to three districts on competitors and sample demographics.
 
         Each intelligence layer costs one backend lookup per district, and
         the account allows 30 per hour, so only the layers you request are
@@ -167,7 +173,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
                 # Without this, null reads as "no data" rather than "not asked".
                 "coverage_legend": (
                     "true = data exists, false = requested but empty, "
-                    "null = layer not requested"
+                    "'failed' = lookup errored, null = layer not requested"
                 ),
                 "districts": list(rows),
             }

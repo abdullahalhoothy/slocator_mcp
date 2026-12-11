@@ -1,4 +1,4 @@
-"""Geometry helpers shared by the place-resolution and search tools.
+"""Geometry helpers shared by the search and analysis tools.
 
 Pure functions over GeoJSON dicts — no backend calls — so they are unit
 testable in isolation. Shapely does the heavy lifting (point-in-polygon,
@@ -12,17 +12,6 @@ from typing import Any
 
 from shapely.geometry import Point, mapping, shape
 from shapely.ops import unary_union
-
-EARTH_RADIUS_M = 6_371_000.0
-
-
-def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Great-circle distance in metres between two lat/lon points."""
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dphi = math.radians(lat2 - lat1)
-    dlmb = math.radians(lon2 - lon1)
-    a = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlmb / 2) ** 2
-    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
 
 
 def feature_collection(features: list[dict[str, Any]]) -> dict[str, Any]:
@@ -55,13 +44,6 @@ def point_in_geometry(lat: float, lon: float, geometry: dict[str, Any] | None) -
         return shape(geometry).contains(Point(lon, lat))
     except Exception:  # noqa: BLE001 - malformed geometry means "not inside"
         return False
-
-
-def point_in_bbox(lat: float, lon: float, district: dict[str, Any]) -> bool:
-    return (
-        district.get("bbox_min_lat", 0) <= lat <= district.get("bbox_max_lat", 0)
-        and district.get("bbox_min_lon", 0) <= lon <= district.get("bbox_max_lon", 0)
-    )
 
 
 def simplify_geometry(geometry: dict[str, Any], tolerance: float) -> dict[str, Any]:

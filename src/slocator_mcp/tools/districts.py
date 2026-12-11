@@ -1,9 +1,9 @@
-"""District catalog access shared by the resolution and search tools.
+"""District catalog access shared by the search tools.
 
 Backend2's district search is a substring match on English/Arabic names, so
-callers that need ranking (``resolve_place``) or point location fetch the full
-city catalog once and score locally. Catalogs are cached per city for the
-process lifetime — district boundaries change rarely.
+callers that need the full boundary fetch the whole city catalog once and
+work locally. Catalogs are cached per city for the process lifetime —
+district boundaries change rarely.
 """
 
 from __future__ import annotations
@@ -50,7 +50,10 @@ async def known_cities(
         if cities:
             _CITY_CACHE[key] = cities
             return cities
-    return None
+    # The payload loaded fine, so this country simply has no cities here.
+    # Returning None would report a working lookup as a failure.
+    _CITY_CACHE[key] = []
+    return []
 
 
 async def fetch_catalog(

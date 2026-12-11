@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 
 from .annotations import read_only
 from .context import DEFAULT_COUNTRY, ToolContext, require_city, unwrap
@@ -18,7 +19,7 @@ from .districts import public_district
 def register(mcp: FastMCP, ctx: ToolContext) -> None:
     @mcp.tool(**read_only("List Areas"))
     async def list_areas(
-        city_name: str | None = None,
+        city_name: str,
         query: str = "",
         limit: int = 50,
         offset: int = 0,
@@ -33,20 +34,27 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         outlines instead.
         """
         city = require_city(city_name)
-        payload = unwrap(
-            await ctx.call_raw(
-                "/fastapi/districts",
-                {
-                    "city_name": city,
-                    "country_name": country_name,
-                    "q": query,
-                    "limit": max(1, min(limit, 500)),
-                    "offset": max(0, offset),
-                    "include_geometry": include_geometry,
-                },
-                message="List districts",
+        try:
+            payload = unwrap(
+                await ctx.call_raw(
+                    "/fastapi/districts",
+                    {
+                        "city_name": city,
+                        "country_name": country_name,
+                        "q": query,
+                        "limit": max(1, min(limit, 500)),
+                        "offset": max(0, offset),
+                        "include_geometry": include_geometry,
+                    },
+                    message="List districts",
+                )
             )
-        )
+        except ToolError as error:
+            # An unknown city is the common cause; point at the real list
+            # instead of leaving a bare "no data" for the caller to decode.
+            raise ToolError(
+                f"{error} Check that '{city}' is covered: call list_cities."
+            ) from error
         if not isinstance(payload, dict):
             payload = {}
 

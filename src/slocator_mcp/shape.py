@@ -11,6 +11,9 @@ import json
 from typing import Any
 
 _GEOMETRY_KEYS = frozenset({"coordinates", "geometries", "bbox"})
+# Item counts to try when a payload must be squeezed, largest first so the
+# most data survives.
+_LIST_CAPS = (200, 50, 10, 3, 1)
 
 
 def _strip_geometry(value: Any) -> Any:
@@ -30,11 +33,25 @@ def _dumps(value: Any) -> str:
     return json.dumps(value, default=str, ensure_ascii=False)
 
 
+def _cap_lists(value: Any, cap: int, dropped: list[int]) -> Any:
+    """Keep at most *cap* items per list, counting what was discarded."""
+    if isinstance(value, dict):
+        return {key: _cap_lists(item, cap, dropped) for key, item in value.items()}
+    if isinstance(value, list):
+        kept = value[:cap]
+        dropped[0] += len(value) - len(kept)
+        return [_cap_lists(item, cap, dropped) for item in kept]
+    return value
+
+
 def limit_payload(payload: Any, max_chars: int) -> Any:
     """Return *payload* unchanged when it fits, otherwise a smaller form of it.
 
     Geometry is dropped first because it dominates payload size and a model
     rarely needs raw coordinate rings; feature counts and properties survive.
+    If that is still too big, list contents are dropped until the result fits.
+    The reply is always valid JSON — a truncated JSON *string* cannot be
+    parsed, so it would reach the model as noise.
     """
     if len(_dumps(payload)) <= max_chars:
         return payload
@@ -46,11 +63,24 @@ def limit_payload(payload: Any, max_chars: int) -> Any:
             "data": stripped,
         }
 
-    preview = _dumps(stripped)[: max_chars // 2]
+    for cap in _LIST_CAPS:
+        dropped = [0]
+        shrunk = _cap_lists(stripped, cap, dropped)
+        if len(_dumps(shrunk)) <= max_chars:
+            return {
+                "_note": (
+                    f"Truncated to fit the server's result limit: {dropped[0]} "
+                    "list items dropped. Narrow the request (smaller polygon, "
+                    "fewer categories, lower limit) for complete data."
+                ),
+                "truncated": True,
+                "data": shrunk,
+            }
+
     return {
         "_note": (
-            "Result too large for this client and truncated. Narrow the request "
-            "(smaller polygon, fewer categories, lower limit) to get complete data."
+            "Result is too large to return even in reduced form. Narrow the "
+            "request (smaller polygon, fewer categories, lower limit)."
         ),
-        "preview": preview,
+        "truncated": True,
     }

@@ -42,11 +42,14 @@ def test_geometry_is_dropped_before_truncating() -> None:
     assert "Area" in text
 
 
-def test_oversized_non_geometry_payload_falls_back_to_preview() -> None:
+def test_oversized_non_geometry_payload_is_truncated_to_valid_json() -> None:
     payload = {"data": [{"value": "x" * 50} for _ in range(500)]}
 
-    result = limit_payload(payload, 200)
+    result = limit_payload(payload, 2000)
 
-    assert "_note" in result
-    assert "preview" in result
-    assert len(json.dumps(result)) < 400
+    assert result["truncated"] is True
+    assert result["_note"]
+    # A truncated JSON string cannot be parsed, so it must never be returned.
+    assert "preview" not in result
+    assert len(result["data"]["data"]) < 500
+    assert len(json.dumps(result)) <= 2000

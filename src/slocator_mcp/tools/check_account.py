@@ -14,6 +14,7 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
 from .annotations import read_only
+from .categories import known_categories, validate_category
 from .context import DEFAULT_COUNTRY, ToolContext, require_city, unwrap
 
 _INTELLIGENCE_NAMES = {
@@ -61,6 +62,8 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
             )
         )
         wallet = wallet_payload if isinstance(wallet_payload, dict) else {}
+        # The account id belongs to the token, not to the model.
+        wallet.pop("user_id", None)
 
         result: dict[str, Any] = {
             "has_payment_method": has_payment_method,
@@ -75,18 +78,33 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
             ),
         }
 
-        requested_intelligences = [
-            _INTELLIGENCE_NAMES[i]
-            for i in (intelligences or [])
-            if i in _INTELLIGENCE_NAMES
+        unknown = [
+            name for name in (intelligences or []) if name not in _INTELLIGENCE_NAMES
         ]
+        if unknown:
+            raise ToolError(
+                f"Unknown intelligence {unknown[0]!r}. Use any of: "
+                + ", ".join(sorted(_INTELLIGENCE_NAMES))
+                + "."
+            )
+        requested_intelligences = [
+            _INTELLIGENCE_NAMES[name] for name in (intelligences or [])
+        ]
+
+        estimate: dict[str, Any] | None = None
+        estimate_note: str | None = None
+        if category:
+            # backend2 prices a search by its category name, so an unknown one
+            # would silently estimate zero rather than tell the user why.
+            category = validate_category(category, await known_categories(ctx))
+
         if category or requested_intelligences:
             # A price depends on the city, so never invent one: defaulting to
             # Riyadh would quote a cost for a city the user never mentioned.
             try:
                 estimate_city = require_city(city_name)
             except ToolError as error:
-                result["estimate_error"] = str(error)
+                estimate_note = str(error)
             else:
                 cart: dict[str, Any] = {
                     "user_id": user_id,
@@ -106,10 +124,27 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
                             message="Cost estimate",
                         )
                     )
-                    result["estimate"] = cost
-                    if category:
-                        result["estimate"]["category_query"] = category
                 except ToolError as error:
-                    result["estimate_error"] = str(error)
+                    estimate_note = f"Cost estimate failed: {error}"
+                else:
+                    if isinstance(cost, dict):
+                        cost.pop("user_id", None)
+                        if category:
+                            cost["category_query"] = category
+                        estimate = cost
+                        if not cost.get("total_cost"):
+                            estimate_note = (
+                                "The estimate priced nothing, so this run may "
+                                "be free or matched no billable items."
+                            )
+                    else:
+                        estimate_note = "The cost estimate returned no data."
+
+        result["estimate_query"] = {
+            "category": category or None,
+            "intelligences": requested_intelligences or None,
+        }
+        result["estimate"] = estimate
+        result["estimate_note"] = estimate_note
 
         return ctx.finish(result)

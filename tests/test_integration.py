@@ -71,7 +71,6 @@ def _list_tools() -> dict[str, dict]:
 
 def test_authorized_request_lists_the_v1_tools() -> None:
     assert set(_list_tools()) == {
-        "resolve_place",
         "list_areas",
         "list_categories",
         "list_cities",
@@ -79,7 +78,6 @@ def test_authorized_request_lists_the_v1_tools() -> None:
         "get_area_boundaries",
         "find_places_in_districts",
         "find_places_nearby",
-        "competitor_summary",
         "analyze_demographics",
         "analyze_real_estate",
         "compare_areas",
@@ -145,7 +143,6 @@ def test_paid_analysis_is_not_advertised_as_read_only() -> None:
         assert annotations["openWorldHint"] is False
 
     for name in (
-        "resolve_place",
         "list_areas",
         "list_categories",
         "list_cities",
@@ -153,7 +150,6 @@ def test_paid_analysis_is_not_advertised_as_read_only() -> None:
         "get_area_boundaries",
         "find_places_in_districts",
         "find_places_nearby",
-        "competitor_summary",
         "compare_areas",
         "check_account",
     ):
