@@ -71,11 +71,19 @@ def _list_tools() -> dict[str, dict]:
 
 def test_authorized_request_lists_the_v1_tools() -> None:
     assert set(_list_tools()) == {
+        "resolve_place",
         "list_areas",
+        "list_categories",
+        "list_cities",
         "get_area_details",
         "get_area_boundaries",
-        "analyze_area",
-        "find_places",
+        "find_places_in_districts",
+        "find_places_nearby",
+        "competitor_summary",
+        "analyze_demographics",
+        "analyze_real_estate",
+        "compare_areas",
+        "check_account",
     }
 
 
@@ -105,7 +113,7 @@ def test_server_identity_is_ours_not_the_framework_s() -> None:
 
 
 def test_tool_schemas_are_usable_by_a_model() -> None:
-    analyze = _list_tools()["analyze_area"]
+    analyze = _list_tools()["analyze_demographics"]
 
     assert analyze["description"].strip()
     assert analyze["inputSchema"]["type"] == "object"
@@ -127,12 +135,26 @@ def test_every_tool_declares_a_title_and_risk_annotations() -> None:
 
 
 def test_paid_analysis_is_not_advertised_as_read_only() -> None:
-    """analyze_area consumes credits, so clients must not treat it as a safe read."""
+    """A full analysis consumes credits, so clients must not treat it as a safe read."""
     tools = _list_tools()
 
-    assert tools["analyze_area"]["annotations"]["readOnlyHint"] is False
-    assert tools["analyze_area"]["annotations"]["destructiveHint"] is False
-    assert tools["analyze_area"]["annotations"]["openWorldHint"] is False
+    for name in ("analyze_demographics", "analyze_real_estate"):
+        annotations = tools[name]["annotations"]
+        assert annotations["readOnlyHint"] is False
+        assert annotations["destructiveHint"] is False
+        assert annotations["openWorldHint"] is False
 
-    for name in ("list_areas", "get_area_details", "get_area_boundaries", "find_places"):
+    for name in (
+        "resolve_place",
+        "list_areas",
+        "list_categories",
+        "list_cities",
+        "get_area_details",
+        "get_area_boundaries",
+        "find_places_in_districts",
+        "find_places_nearby",
+        "competitor_summary",
+        "compare_areas",
+        "check_account",
+    ):
         assert tools[name]["annotations"]["readOnlyHint"] is True
