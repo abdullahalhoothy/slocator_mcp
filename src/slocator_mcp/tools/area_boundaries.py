@@ -77,4 +77,4 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         payload = await fetch_boundaries(
             ctx, district_ids, city, country_name, dissolve=dissolve
         )
-        return fit_boundaries(payload, ctx.backend.max_result_chars)
+        return ctx.finish(fit_boundaries(payload, ctx.backend.max_result_chars))

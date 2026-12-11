@@ -92,22 +92,38 @@ async def search_places(
                 ],
             }
 
-    payload = unwrap(
-        await ctx.call_raw(
-            "/fastapi/fetch_poi_by_polygon",
-            {
-                "user_id": ctx.user_id,
-                "polygons": search_polygons,
-                "boolean_query": query,
-                "excluded_names": excluded_names or [],
-                "layer_id": "",
-                "action": "full data",
-                "city_name": city_name,
-                "country_name": country_name,
-            },
-            message="Place lookup",
+    try:
+        payload = unwrap(
+            await ctx.call_raw(
+                "/fastapi/fetch_poi_by_polygon",
+                {
+                    "user_id": ctx.user_id,
+                    "polygons": search_polygons,
+                    "boolean_query": query,
+                    "excluded_names": excluded_names or [],
+                    "layer_id": "",
+                    "action": "full data",
+                    "city_name": city_name,
+                    "country_name": country_name,
+                },
+                message="Place lookup",
+            )
         )
-    )
+    except ToolError as error:
+        # The backend raises when an area holds no matches. Nothing found is
+        # an empty result, not a failure, so report it as data instead.
+        if "no data found" not in str(error).lower():
+            raise
+        return {
+            "features": [],
+            "total_count": 0,
+            "returned_count": 0,
+            "complete": True,
+            "progress": 100,
+            "query": query,
+            "city_name": city_name,
+            "note": "No places of this category were found in the area searched.",
+        }
     if not isinstance(payload, dict):
         payload = {}
 

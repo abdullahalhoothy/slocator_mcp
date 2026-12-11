@@ -63,7 +63,9 @@ def _layer_view(layer: dict[str, Any]) -> dict[str, Any]:
     view = {k: v for k, v in layer.items() if k != "cells"}
     error = view.pop("error", None)
     if error:
-        # A failed lookup is not a coverage gap; saying so would mislead.
+        # A failed lookup is not a coverage gap: "has_data: false" would read
+        # as "this area is empty", so leave coverage unknown.
+        view["has_data"] = None
         view["note"] = f"Lookup failed: {error}"
     elif not view.get("has_data"):
         view["note"] = "No data for this layer in this district."
@@ -165,10 +167,22 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
                 for did in district_ids
             )
         )
+        # Succeeding while every lookup failed reports an outage as a result.
+        attempted = [
+            value for row in rows for value in row["coverage"].values()
+            if value is not None
+        ]
+        if attempted and all(value == "failed" for value in attempted):
+            raise ToolError(
+                "Every intelligence lookup failed, so there is nothing to "
+                "compare. This is not a data gap — retry shortly, or pass "
+                "layers=[] for a competition-only comparison."
+            )
+
         return ctx.finish(
             {
                 "city_name": city,
-                "category": category or None,
+                "category": category,
                 "sample": True,
                 "layers": requested,
                 "intelligence_lookups": len(requested) * len(district_ids),

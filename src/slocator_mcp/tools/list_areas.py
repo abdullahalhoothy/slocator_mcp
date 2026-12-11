@@ -6,14 +6,15 @@ boundaries are available from get_area_boundaries when actually needed.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from pydantic import Field
 
 from .annotations import read_only
 from .context import DEFAULT_COUNTRY, ToolContext, require_city, unwrap
-from .districts import public_district
+from .districts import ensure_covered_city, public_district
 
 
 def register(mcp: FastMCP, ctx: ToolContext) -> None:
@@ -21,8 +22,8 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
     async def list_areas(
         city_name: str,
         query: str = "",
-        limit: int = 50,
-        offset: int = 0,
+        limit: Annotated[int, Field(ge=1, le=500)] = 50,
+        offset: Annotated[int, Field(ge=0)] = 0,
         include_geometry: bool = False,
         country_name: str = DEFAULT_COUNTRY,
     ) -> Any:
@@ -34,7 +35,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         outlines instead.
         """
         city = require_city(city_name)
-        effective_limit = max(1, min(limit, 500))
+        await ensure_covered_city(ctx, city, country_name)
         try:
             payload = unwrap(
                 await ctx.call_raw(
@@ -43,8 +44,8 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
                         "city_name": city,
                         "country_name": country_name,
                         "q": query,
-                        "limit": effective_limit,
-                        "offset": max(0, offset),
+                        "limit": limit,
+                        "offset": offset,
                         "include_geometry": include_geometry,
                     },
                     message="List districts",
@@ -60,25 +61,32 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
             payload = {}
 
         districts = payload.get("districts", []) or []
-        if include_geometry:
-            rows = districts
-        else:
-            rows = [public_district(d) for d in districts]
+        rows = []
+        for district in districts:
+            row = public_district(district)
+            if include_geometry:
+                # The record keeps its shape; geometry is an added field rather
+                # than a different schema.
+                row["geometry"] = district.get("geometry")
+            rows.append(row)
 
         total = payload.get("total_count", len(rows))
         truncated = isinstance(total, int) and len(rows) < total
+        if truncated and not rows:
+            note = f"No districts at offset {offset}; this city has {total}."
+        elif truncated:
+            note = (
+                f"Showing {len(rows)} of {total} districts (limit={limit}). "
+                "Raise limit or use offset to see more."
+            )
+        else:
+            note = None
         return ctx.finish(
             {
                 "city_name": payload.get("city_name", city),
                 "total_count": total,
                 "returned_count": len(rows),
                 "districts": rows,
-                "note": (
-                    f"Showing {len(rows)} of {total} districts "
-                    f"(limit={effective_limit}). Raise limit or use offset "
-                    "to see more."
-                    if truncated
-                    else None
-                ),
+                "note": note,
             }
         )

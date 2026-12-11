@@ -12,7 +12,7 @@ from fastmcp import FastMCP
 
 from .annotations import read_only
 from .context import DEFAULT_COUNTRY, ToolContext, require_city
-from .districts import fetch_district, public_district
+from .districts import ensure_covered_city, fetch_district, public_district
 
 
 def register(mcp: FastMCP, ctx: ToolContext) -> None:
@@ -28,5 +28,6 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         get_area_boundaries when the outline itself is needed.
         """
         city = require_city(city_name)
+        await ensure_covered_city(ctx, city, country_name)
         district = await fetch_district(ctx, district_id, city, country_name)
         return ctx.finish({"district": public_district(district)})

@@ -56,6 +56,37 @@ async def known_cities(
     return []
 
 
+async def ensure_covered_city(
+    ctx: ToolContext, city_name: str, country_name: str = DEFAULT_COUNTRY
+) -> None:
+    """Reject a city the platform does not cover, before the backend answers.
+
+    backend2 replies to an unknown city with a 500, which is indistinguishable
+    from a real fault, so check the platform's own city list first. Best
+    effort: if the list cannot be loaded, let the real call surface whatever
+    it surfaces.
+    """
+    if not country_name.strip():
+        raise ToolError(
+            "country_name is required. Call list_cities to see what is covered."
+        )
+    known = await known_cities(ctx, country_name)
+    if known is None:
+        # The lookup itself failed; let the real call decide what happens.
+        return
+    if not known:
+        raise ToolError(
+            f"This platform has no data in '{country_name}'. Call list_cities "
+            "to see the countries it covers."
+        )
+    if city_name.strip().lower() not in {name.lower() for name in known}:
+        raise ToolError(
+            f"'{city_name}' is not a city this platform covers. Covered: "
+            + ", ".join(known)
+            + "."
+        )
+
+
 async def fetch_catalog(
     ctx: ToolContext,
     city_name: str,
