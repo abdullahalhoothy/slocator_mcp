@@ -20,7 +20,7 @@ from fastmcp.server.dependencies import get_access_token
 from ..backend import BackendClient, BackendError
 from ..config_factory import McpConfig
 from ..log import get_logger
-from ..shape import limit_payload
+from ..shape import limit_payload, reconcile_completeness
 
 logger = get_logger(__name__)
 
@@ -87,6 +87,13 @@ class ToolContext:
             ) from error
         except httpx.HTTPError as error:
             raise ToolError("Could not reach S Locator right now.") from error
+        except Exception as error:
+            # Anything else is a bug or an unexpected upstream shape; log it
+            # and keep the raw detail out of the model's context.
+            logger.exception("Unexpected failure calling %s", path)
+            raise ToolError(
+                "S Locator could not complete that request. Try again shortly."
+            ) from error
         if shape:
             return limit_payload(payload, self.backend.max_result_chars)
         return payload
@@ -104,8 +111,14 @@ class ToolContext:
         )
 
     def finish(self, payload: Any) -> Any:
-        """Apply the size limiter to a locally-built payload."""
-        return limit_payload(payload, self.backend.max_result_chars)
+        """The single exit for tool results.
+
+        Applies the size limiter, then settles completeness so the two can
+        never disagree — whichever tool built the payload.
+        """
+        return reconcile_completeness(
+            limit_payload(payload, self.backend.max_result_chars)
+        )
 
 
 def require_city(city_name: str | None) -> str:

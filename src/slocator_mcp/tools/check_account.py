@@ -16,6 +16,7 @@ from fastmcp.exceptions import ToolError
 from .annotations import read_only
 from .categories import known_categories, validate_category
 from .context import DEFAULT_COUNTRY, ToolContext, require_city, unwrap
+from .districts import ensure_covered_city
 
 _INTELLIGENCE_NAMES = {
     "population": "Population",
@@ -62,8 +63,9 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
             )
         )
         wallet = wallet_payload if isinstance(wallet_payload, dict) else {}
-        # The account id belongs to the token, not to the model.
-        wallet.pop("user_id", None)
+        # Account identifiers belong to the token, not to the model.
+        for key in ("user_id", "customer_id"):
+            wallet.pop(key, None)
 
         result: dict[str, Any] = {
             "has_payment_method": has_payment_method,
@@ -103,6 +105,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
             # Riyadh would quote a cost for a city the user never mentioned.
             try:
                 estimate_city = require_city(city_name)
+                await ensure_covered_city(ctx, estimate_city, country_name)
             except ToolError as error:
                 estimate_note = str(error)
             else:
@@ -128,7 +131,8 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
                     estimate_note = f"Cost estimate failed: {error}"
                 else:
                     if isinstance(cost, dict):
-                        cost.pop("user_id", None)
+                        for key in ("user_id", "customer_id"):
+                            cost.pop(key, None)
                         if category:
                             cost["category_query"] = category
                         estimate = cost
@@ -140,9 +144,14 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
                     else:
                         estimate_note = "The cost estimate returned no data."
 
+        if not category and not requested_intelligences:
+            estimate_note = (
+                "No category or intelligences were given, so no cost estimate "
+                "was requested."
+            )
         result["estimate_query"] = {
-            "category": category or None,
-            "intelligences": requested_intelligences or None,
+            "category": category,
+            "intelligences": requested_intelligences,
         }
         result["estimate"] = estimate
         result["estimate_note"] = estimate_note

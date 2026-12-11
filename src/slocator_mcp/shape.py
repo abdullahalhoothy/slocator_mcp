@@ -11,9 +11,6 @@ import json
 from typing import Any
 
 _GEOMETRY_KEYS = frozenset({"coordinates", "geometries", "bbox"})
-# Item counts to try when a payload must be squeezed, largest first so the
-# most data survives.
-_LIST_CAPS = (200, 50, 10, 3, 1)
 
 
 def _strip_geometry(value: Any) -> Any:
@@ -70,43 +67,101 @@ def _cap_lists(value: Any, cap: int, dropped: list[int]) -> Any:
     return value
 
 
+_ITEM_KEYS = ("places", "districts", "features")
+
+
+def reconcile_completeness(value: Any) -> Any:
+    """Make ``complete``/``returned_count`` agree with the data present.
+
+    Tools set these by hand today, and a shortening step can leave them
+    describing a longer list. This runs last, so a reply can never claim
+    completeness it does not have.
+    """
+    if isinstance(value, dict):
+        out = {key: reconcile_completeness(item) for key, item in value.items()}
+        for key in _ITEM_KEYS:
+            items = out.get(key)
+            if not isinstance(items, list):
+                continue
+            if isinstance(out.get("returned_count"), int):
+                out["returned_count"] = len(items)
+            if "complete" in out:
+                total = out.get("total_count")
+                upstream_complete = out.get("dataset_complete", True)
+                out["complete"] = bool(upstream_complete) and (
+                    not isinstance(total, int) or len(items) >= total
+                )
+            break
+        return out
+    if isinstance(value, list):
+        return [reconcile_completeness(item) for item in value]
+    return value
+
+
+def _max_list_len(value: Any) -> int:
+    """Longest list anywhere in the payload — the upper bound to search."""
+    if isinstance(value, dict):
+        return max((_max_list_len(item) for item in value.values()), default=0)
+    if isinstance(value, list):
+        return max([len(value), *(_max_list_len(item) for item in value)])
+    return 0
+
+
+def _annotate(payload: Any, note: str) -> Any:
+    """Report reduction without changing the payload's shape.
+
+    A dict keeps its own keys and gains ``truncated``/``_note``; anything else
+    is wrapped. Swapping the whole envelope would make a truncated reply
+    structurally different from a complete one, which clients cannot detect.
+    """
+    if isinstance(payload, dict):
+        return {**payload, "truncated": True, "_note": note}
+    return {"_note": note, "truncated": True, "data": payload}
+
+
+def _truncation_note(dropped: int) -> str:
+    return (
+        f"Truncated to fit the server's result limit: {dropped} list items "
+        "dropped. Narrow the request (smaller area, fewer categories, lower "
+        "limit) for complete data."
+    )
+
+
 def limit_payload(payload: Any, max_chars: int) -> Any:
     """Return *payload* unchanged when it fits, otherwise a smaller form of it.
 
     Geometry is dropped first because it dominates payload size and a model
-    rarely needs raw coordinate rings; feature counts and properties survive.
-    If that is still too big, list contents are dropped until the result fits.
-    The reply is always valid JSON — a truncated JSON *string* cannot be
-    parsed, so it would reach the model as noise.
+    rarely needs raw coordinate rings. If that is still too big, the largest
+    number of list items that fits is *searched for* rather than stepped in
+    fixed jumps, so asking for more data never returns less. Every size check
+    measures the finished payload, note included.
     """
     if len(_dumps(payload)) <= max_chars:
         return payload
 
     stripped = _strip_geometry(payload)
-    if len(_dumps(stripped)) <= max_chars:
-        return {
-            "_note": "Coordinates omitted to fit the tool result limit.",
-            "data": stripped,
-        }
+    annotated = _annotate(stripped, "Coordinates omitted to fit the result limit.")
+    if len(_dumps(annotated)) <= max_chars:
+        return annotated
 
-    for cap in _LIST_CAPS:
+    low, high = 1, _max_list_len(stripped)
+    best: Any = None
+    while low <= high:
+        cap = (low + high) // 2
         dropped = [0]
-        shrunk = _cap_lists(stripped, cap, dropped)
-        if len(_dumps(shrunk)) <= max_chars:
-            return {
-                "_note": (
-                    f"Truncated to fit the server's result limit: {dropped[0]} "
-                    "list items dropped. Narrow the request (smaller area, "
-                    "fewer categories, lower limit) for complete data."
-                ),
-                "truncated": True,
-                "data": shrunk,
-            }
+        candidate = _annotate(
+            _cap_lists(stripped, cap, dropped), _truncation_note(dropped[0])
+        )
+        if len(_dumps(candidate)) <= max_chars:
+            best = candidate
+            low = cap + 1
+        else:
+            high = cap - 1
 
-    return {
-        "_note": (
+    if best is None:
+        return _annotate(
+            {},
             "Result is too large to return even in reduced form. Narrow the "
-            "request (smaller area, fewer categories, lower limit)."
-        ),
-        "truncated": True,
-    }
+            "request (smaller area, fewer categories, lower limit).",
+        )
+    return best

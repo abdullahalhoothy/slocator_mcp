@@ -11,10 +11,11 @@ whether the underlying dataset finished loading.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from pydantic import Field
 
 from .annotations import read_only
 from .context import DEFAULT_COUNTRY, ToolContext, require_city
@@ -67,7 +68,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         category: str,
         city_name: str,
         excluded_names: list[str] | None = None,
-        limit: int = 100,
+        limit: Annotated[int, Field(ge=1, le=500)] = 100,
         country_name: str = DEFAULT_COUNTRY,
     ) -> Any:
         """Find places of a category inside one or more districts.
@@ -93,7 +94,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
             country_name=country_name,
             district_ids=district_ids,
         )
-        return ctx.finish(_shape_result(result, max(1, min(limit, 500))))
+        return ctx.finish(_shape_result(result, limit))
 
     @mcp.tool(**read_only("Find Places Nearby"))
     async def find_places_nearby(
@@ -103,7 +104,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         city_name: str,
         radius_m: float = 1000,
         excluded_names: list[str] | None = None,
-        limit: int = 100,
+        limit: Annotated[int, Field(ge=1, le=500)] = 100,
         country_name: str = DEFAULT_COUNTRY,
     ) -> Any:
         """Find places within a radius of a point ("what's within 1 km?").
@@ -128,7 +129,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
             city_name=city,
             country_name=country_name,
         )
-        shaped = _shape_result(result, max(1, min(limit, 500)))
+        shaped = _shape_result(result, limit)
         shaped["center"] = {"lat": lat, "lon": lon}
         shaped["radius_m"] = radius_m
         return ctx.finish(shaped)

@@ -7,6 +7,7 @@ of coordinate stripping, competitor aggregation, and error sanitisation.
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -256,12 +257,44 @@ async def test_empty_category_is_rejected_before_the_backend_is_called():
         await search_places(None, polygons, boolean_query="", city_name="Riyadh")
 
 
+def test_a_search_with_no_matches_is_an_empty_result_not_an_error():
+    # backend2 raises for an empty area; that is data, not a failure.
+    polygons = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[
+                        [46.6, 24.6], [46.7, 24.6], [46.7, 24.7],
+                        [46.6, 24.7], [46.6, 24.6],
+                    ]],
+                },
+            }
+        ],
+    }
+
+    result = asyncio.run(
+        search_places(
+            _NoPlacesCtx(), polygons, boolean_query="cafe", city_name="Riyadh"
+        )
+    )
+
+    assert result["total_count"] == 0
+    assert result["features"] == []
+    assert result["complete"] is True
+
+
 def test_failed_layer_is_unknown_not_no_data():
     view = _layer_view(
         {"has_data": False, "summary": {}, "error": "Rate limit exceeded."}
     )
     assert "Lookup failed" in view["note"]
     assert "No data" not in view["note"]
+    # Coverage is unknown, not "this area is empty".
+    assert view["has_data"] is None
     # A failed lookup is neither True nor False, and not the same as "not asked".
     assert (
         derive_coverage(
@@ -277,6 +310,18 @@ def test_failed_layer_is_unknown_not_no_data():
 class _StubCtx:
     def finish(self, payload):
         return payload
+
+
+class _NoPlacesCtx:
+    """Stands in for a backend that answers "no data found"."""
+
+    user_id = "user-1"
+
+    async def call_raw(self, path, body=None, *, message="", method="POST"):
+        if path == "/fastapi/nearby_categories":
+            # Vocabulary unavailable, so category validation is skipped.
+            raise ToolError("unavailable")
+        raise ToolError("No data found within the selected area for 'cafe'.")
 
 
 def test_layers_with_data_are_not_reported_as_no_data():
