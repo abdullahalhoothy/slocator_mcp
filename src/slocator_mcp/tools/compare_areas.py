@@ -143,6 +143,8 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         """
         if not district_ids:
             raise ToolError("Provide at least one district id.")
+        # Repeats would fetch and bill the same district twice.
+        district_ids = list(dict.fromkeys(district_ids))
         if len(district_ids) > MAX_DISTRICTS:
             raise ToolError(
                 f"Compare at most {MAX_DISTRICTS} districts at once; split "

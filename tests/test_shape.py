@@ -53,3 +53,21 @@ def test_oversized_non_geometry_payload_is_truncated_to_valid_json() -> None:
     assert "preview" not in result
     assert len(result["data"]["data"]) < 500
     assert len(json.dumps(result)) <= 2000
+
+
+def test_a_capped_list_does_not_keep_stale_counters() -> None:
+    # A reply claiming "196 returned, complete" beside 10 rows is worse than
+    # one that is visibly shortened.
+    payload = {
+        "total_count": 196,
+        "returned_count": 196,
+        "complete": True,
+        "places": [{"name": f"p{i}", "value": "x" * 100} for i in range(196)],
+    }
+
+    result = limit_payload(payload, 4000)
+
+    assert result["truncated"] is True
+    data = result["data"]
+    assert data["returned_count"] == len(data["places"])
+    assert data["complete"] is False

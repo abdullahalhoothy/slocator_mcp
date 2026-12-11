@@ -34,6 +34,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         outlines instead.
         """
         city = require_city(city_name)
+        effective_limit = max(1, min(limit, 500))
         try:
             payload = unwrap(
                 await ctx.call_raw(
@@ -42,7 +43,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
                         "city_name": city,
                         "country_name": country_name,
                         "q": query,
-                        "limit": max(1, min(limit, 500)),
+                        "limit": effective_limit,
                         "offset": max(0, offset),
                         "include_geometry": include_geometry,
                     },
@@ -64,10 +65,20 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         else:
             rows = [public_district(d) for d in districts]
 
+        total = payload.get("total_count", len(rows))
+        truncated = isinstance(total, int) and len(rows) < total
         return ctx.finish(
             {
                 "city_name": payload.get("city_name", city),
-                "total_count": payload.get("total_count", len(rows)),
+                "total_count": total,
+                "returned_count": len(rows),
                 "districts": rows,
+                "note": (
+                    f"Showing {len(rows)} of {total} districts "
+                    f"(limit={effective_limit}). Raise limit or use offset "
+                    "to see more."
+                    if truncated
+                    else None
+                ),
             }
         )
