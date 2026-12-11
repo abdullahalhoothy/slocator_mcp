@@ -8,6 +8,7 @@ mints or stores credentials.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from typing import Any
 
@@ -66,6 +67,25 @@ class BackendClient:
     async def aclose(self) -> None:
         await self._http.aclose()
 
+    async def _send(
+        self,
+        token: str,
+        path: str,
+        body: dict[str, Any] | None,
+        message: str,
+        method: str,
+    ) -> httpx.Response:
+        headers = {"Authorization": f"Bearer {token}"}
+        if method.upper() == "GET":
+            # A few backend2 routes are GET with query params (wallet,
+            # payment methods, categories) rather than POST envelopes.
+            return await self._http.get(path, params=body or {}, headers=headers)
+        return await self._http.post(
+            path,
+            json=_envelope(body, message),
+            headers=headers,
+        )
+
     async def call(
         self,
         token: str,
@@ -73,12 +93,14 @@ class BackendClient:
         body: dict[str, Any] | None = None,
         *,
         message: str = "",
+        method: str = "POST",
     ) -> Any:
-        response = await self._http.post(
-            path,
-            json=_envelope(body, message),
-            headers={"Authorization": f"Bearer {token}"},
-        )
+        response = await self._send(token, path, body, message, method)
+        # Multi-step tools can burst past the backend's rate limiter; a
+        # rejected request was not processed, so one short retry is safe.
+        if response.status_code == 429:
+            await asyncio.sleep(2.0)
+            response = await self._send(token, path, body, message, method)
         if response.status_code >= 400:
             raise BackendError(
                 response.status_code, _error_message(response), _safe_json(response)

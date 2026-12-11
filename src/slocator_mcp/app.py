@@ -15,7 +15,7 @@ from .docs import register_docs_routes
 from .log import configure as configure_logging
 from .log import get_logger
 from .server import build_server
-from .tools import register_lookup_tools
+from .tools import ToolContext, register_all_tools
 
 logger = get_logger(__name__)
 
@@ -62,7 +62,7 @@ def build_app(settings: McpConfig | None = None, verifier=None):
                 await close()
 
     mcp = build_server(settings=settings, provider=provider, lifespan=lifespan)
-    register_lookup_tools(mcp, backend)
+    register_all_tools(mcp, ToolContext(backend=backend, settings=settings))
     register_docs_routes(mcp, settings)
 
     @mcp.custom_route("/healthz", methods=["GET"])
