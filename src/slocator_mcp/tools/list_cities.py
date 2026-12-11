@@ -24,14 +24,23 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         which cities are covered before asking the user to choose.
         """
         cities = await known_cities(ctx, country_name)
+        if cities is None:
+            return ctx.finish(
+                {
+                    "country_name": country_name,
+                    "total_count": 0,
+                    "cities": [],
+                    "note": "The city list could not be loaded right now. "
+                    "Try again shortly.",
+                }
+            )
         if not cities:
             return ctx.finish(
                 {
                     "country_name": country_name,
                     "total_count": 0,
                     "cities": [],
-                    "note": "The city list is unavailable right now. "
-                    "Ask the user which city they mean.",
+                    "note": f"This platform has no cities in {country_name}.",
                 }
             )
         return ctx.finish(

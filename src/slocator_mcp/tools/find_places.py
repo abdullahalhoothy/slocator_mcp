@@ -4,8 +4,8 @@ Both tools share :mod:`.places` for the actual search. The district variant
 searches inside real district boundaries (results are filtered to the chosen
 districts and labelled with theirs); the nearby variant synthesises a circle
 polygon around a point, which avoids district-boundary questions entirely.
-Categories accept everyday words — synonyms are mapped to the platform's
-canonical terms server-side, and every response states its total count and
+Categories must be exact names from the platform's own vocabulary; call
+list_categories to look one up. Every response states its total count and
 whether the underlying dataset finished loading.
 """
 
@@ -23,21 +23,40 @@ from .places import search_places, slim_places
 
 
 def _shape_result(result: dict[str, Any], limit: int) -> dict[str, Any]:
+    """Model-facing place list whose ``complete`` flag means what it says.
+
+    ``complete`` is true only when the dataset finished loading *and* every
+    match is in this response. Capping to ``limit`` makes the list partial
+    even when the dataset itself is complete.
+    """
     places = slim_places(result, limit=limit)
+    total = result.get("total_count")
+    dataset_complete = bool(result.get("complete"))
+    truncated = isinstance(total, int) and len(places) < total
+
+    if not dataset_complete:
+        note = (
+            "Results are partial: the dataset is still loading. "
+            "Counts may rise when re-asked shortly."
+        )
+    elif truncated:
+        note = (
+            f"Showing {len(places)} of {total} matches (limit={limit}). "
+            "Raise limit to see more."
+        )
+    else:
+        note = None
+
     return {
-        "total_count": result.get("total_count"),
+        "total_count": total,
         "returned_count": len(places),
-        "complete": result.get("complete"),
+        "complete": dataset_complete and not truncated,
+        "dataset_complete": dataset_complete,
         "progress": result.get("progress"),
         "query": result.get("query"),
         "city_name": result.get("city_name"),
         "places": places,
-        "note": (
-            None
-            if result.get("complete")
-            else "Results are partial: the dataset is still loading. "
-            "Counts may rise when re-asked shortly."
-        ),
+        "note": note,
     }
 
 
@@ -46,18 +65,18 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
     async def find_places_in_districts(
         district_ids: list[int],
         category: str,
-        city_name: str | None = None,
+        city_name: str,
         excluded_names: list[str] | None = None,
         limit: int = 100,
         country_name: str = DEFAULT_COUNTRY,
     ) -> Any:
         """Find places of a category inside one or more districts.
 
-        ``category`` is everyday language ("coffee", "grocery", "pharmacy") —
-        synonyms map to the platform's canonical categories automatically.
-        Results are filtered to the chosen districts and each place is
-        labelled with its district. The response includes the total count
-        and a ``complete`` flag; partial results are never presented as full.
+        ``category`` must be one of the platform's category names; call
+        list_categories when unsure. Results are filtered to the chosen
+        districts and each place is labelled with its district. The response
+        includes the total count and a ``complete`` flag; partial results are
+        never presented as full.
         """
         if not district_ids:
             raise ToolError("Provide at least one district id.")
@@ -81,17 +100,17 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         lat: float,
         lon: float,
         category: str,
+        city_name: str,
         radius_m: float = 1000,
-        city_name: str | None = None,
         excluded_names: list[str] | None = None,
         limit: int = 100,
         country_name: str = DEFAULT_COUNTRY,
     ) -> Any:
         """Find places within a radius of a point ("what's within 1 km?").
 
-        ``category`` accepts everyday words (synonyms are mapped). Results
-        include the total count and a ``complete`` flag. ``city_name`` should
-        be given when known; it is required by the backend search.
+        ``category`` must be one of the platform's category names; call
+        list_categories when unsure. Results include the total count and a
+        ``complete`` flag. ``city_name`` scopes the search.
         """
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             raise ToolError("lat/lon out of range.")

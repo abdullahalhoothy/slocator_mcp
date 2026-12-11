@@ -151,7 +151,7 @@ async def fetch_intelligence(
 
 
 def bbox_polygon(district: dict[str, Any]) -> dict[str, Any]:
-    """FeatureCollection from a district's bounding box (coverage probes)."""
+    """FeatureCollection from a district's bounding box."""
     min_lon, min_lat = district.get("bbox_min_lon"), district.get("bbox_min_lat")
     max_lon, max_lat = district.get("bbox_max_lon"), district.get("bbox_max_lat")
     ring = [

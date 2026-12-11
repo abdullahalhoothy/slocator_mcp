@@ -35,15 +35,40 @@ def _envelope(body: dict[str, Any] | None, message: str) -> dict[str, Any]:
     }
 
 
+# What the model should be told when backend2 fails. The raw body is often a
+# relayed HTTP-client error carrying our internal hostname, so those are
+# replaced with the status meaning instead.
+_STATUS_HINTS = {
+    400: "S Locator rejected that request.",
+    401: "Your S Locator session is no longer valid. Sign in again.",
+    403: "That account is not allowed to do this.",
+    404: "S Locator has no data for that request.",
+    413: "That request was too large. Narrow it and try again.",
+    429: "S Locator is rate limiting this account. Wait a moment and retry.",
+    500: "S Locator hit an internal error. Try again shortly.",
+}
+
+
+def _fallback_message(status_code: int) -> str:
+    return _STATUS_HINTS.get(
+        status_code, f"S Locator returned HTTP {status_code}."
+    )
+
+
 def _error_message(response: httpx.Response) -> str:
+    status = response.status_code
     try:
         body = response.json()
     except ValueError:
-        return f"backend2 returned {response.status_code}"
+        return _fallback_message(status)
     detail = body.get("detail", body)
     if isinstance(detail, dict):
-        return str(detail.get("message") or detail.get("error") or detail)
-    return str(detail)
+        detail = detail.get("message") or detail.get("error") or detail
+    text = str(detail).strip()
+    if not text or "for url" in text or "Client error" in text:
+        # A relayed client error names our internal endpoint; say what it means.
+        return _fallback_message(status)
+    return text
 
 
 def _safe_json(response: httpx.Response) -> Any:

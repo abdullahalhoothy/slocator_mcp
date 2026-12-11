@@ -63,7 +63,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
     @mcp.tool(**read_only("Get Area Boundaries"))
     async def get_area_boundaries(
         district_ids: list[int],
-        city_name: str | None = None,
+        city_name: str,
         dissolve: bool = False,
         country_name: str = DEFAULT_COUNTRY,
     ) -> Any:

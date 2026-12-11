@@ -22,15 +22,15 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         """List the exact place categories this platform can search.
 
         Call this before searching when you are unsure of a category name:
-        find_places_in_districts, find_places_nearby, competitor_summary and
-        compare_areas only accept names from this list. ``query`` filters by
-        substring, so "coffee" returns ``cafe`` and ``coffee_shop``.
+        find_places_in_districts, find_places_nearby and compare_areas only
+        accept names from this list. ``query`` filters by substring, so
+        "coffee" returns ``coffee_shop``.
         """
         vocabulary = await known_categories(ctx)
         if not vocabulary:
             return ctx.finish(
                 {
-                    "query": query or None,
+                    "query": query,
                     "total_count": 0,
                     "categories": [],
                     "note": "The category list is unavailable right now. "
@@ -44,7 +44,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
             names = [name for name in names if needle in name]
         return ctx.finish(
             {
-                "query": query or None,
+                "query": query,
                 "total_count": len(names),
                 "categories": names,
             }

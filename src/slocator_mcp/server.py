@@ -21,21 +21,20 @@ SERVER_VERSION = version("slocator-mcp")
 INSTRUCTIONS = """\
 You are connected to S Locator, a Saudi location-intelligence platform.
 
-Resolve the place first:
-1. resolve_place turns free text ("the area around King Fahd Road and
-   Tahlia") or coordinates into ranked district candidates with a confidence
-   level. If it reports ambiguous, ask the user which district they mean.
-   Never invent district ids. list_cities lists covered cities; list_areas
-   browses a city's districts.
-2. get_area_details shows a district's profile and which datasets cover it;
-   get_area_boundaries shapes an area (set dissolve to merge districts).
+Find the area first:
+1. list_cities lists the cities this platform covers; list_areas browses a
+   city's districts and returns their ids. The platform understands
+   district-level areas only, so use your own knowledge of Saudi geography
+   to map the place the user names onto a city and district, and ask the
+   user when it is unclear. Never invent district ids.
+2. get_area_details shows a district's profile; get_area_boundaries shapes
+   an area (set dissolve to merge districts).
 
 Then pick the tool that matches the question:
 - "What's near this spot / within 1 km?": find_places_nearby.
 - Places of a category inside districts: find_places_in_districts. Category
   names must come from list_categories; call it when unsure and use the
   exact name it returns ("coffee" is not a category, "cafe" is).
-- "Who else is nearby / how much competition?": competitor_summary.
 - Population or income: analyze_demographics. Shop rent / real estate:
   analyze_real_estate. Both default to a free sample; full runs are billed.
 - "Which of these districts is better for X?": compare_areas. Ask for the
