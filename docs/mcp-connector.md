@@ -50,7 +50,7 @@ URL.
 | **Get Area Details** | "What kind of area is this district?" |
 | **Get Area Boundaries** | "Give me the outline of these three districts as one shape." |
 | **Analyze Area** | "What is the population and average household income inside this area?" |
-| **Find Places** | "How many coffee shops are in this area? Exclude Starbucks." |
+| **Place Stats** | "How many coffee shops are in this area? Exclude Starbucks." |
 
 ### Example prompts
 

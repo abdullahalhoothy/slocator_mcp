@@ -16,10 +16,10 @@ from . import (
     area_details,
     check_account,
     compare_areas,
-    find_places,
     list_areas,
     list_categories,
     list_cities,
+    place_stats,
 )
 from .context import ToolContext
 
@@ -27,7 +27,7 @@ TOOL_MODULES = [
     list_areas,
     area_details,
     area_boundaries,
-    find_places,
+    place_stats,
     list_categories,
     list_cities,
     analyze_area,

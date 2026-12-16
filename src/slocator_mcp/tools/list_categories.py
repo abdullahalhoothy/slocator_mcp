@@ -22,7 +22,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         """List the exact place categories this platform can search.
 
         Call this before searching when you are unsure of a category name:
-        find_places_in_districts, find_places_nearby and compare_areas only
+        place_stats_in_districts, place_stats_nearby and compare_areas only
         accept names from this list. ``query`` filters by substring, so
         "coffee" returns ``coffee_shop``.
         """

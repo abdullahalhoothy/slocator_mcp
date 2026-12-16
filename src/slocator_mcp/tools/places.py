@@ -1,9 +1,9 @@
-"""Place search shared by find-places, nearby and competitor tools.
+"""Place search shared by the place-stat tools and compare_areas.
 
 One internal entry point (:func:`search_places`) so every place-facing tool
 gets the same guarantees: canonical category terms, validated polygons,
-district filtering/labelling and an explicit completeness flag. Tools differ
-only in how they build the search polygon and shape the result.
+district filtering/labelling and an explicit completeness flag. It returns
+raw features for the caller to aggregate over; the tools never forward them.
 """
 
 from __future__ import annotations
@@ -24,25 +24,6 @@ def _feature_point(feature: dict[str, Any]) -> tuple[float, float] | None:
     if geom.get("type") == "Point" and isinstance(coords, list) and len(coords) >= 2:
         return float(coords[1]), float(coords[0])  # lat, lon
     return None
-
-
-def _slim_feature(feature: dict[str, Any]) -> dict[str, Any]:
-    props = feature.get("properties") or {}
-    slim: dict[str, Any] = {
-        "name": props.get("name"),
-        "category": props.get("primaryType") or props.get("primary_type"),
-    }
-    for key in ("rating", "user_ratings_total", "priceLevel", "price_level"):
-        if props.get(key) is not None:
-            slim[key] = props[key]
-    point = _feature_point(feature)
-    if point:
-        slim["lat"], slim["lon"] = point
-    if feature.get("district_id") is not None:
-        slim["district_id"] = feature["district_id"]
-    if feature.get("district_name") is not None:
-        slim["district_name"] = feature["district_name"]
-    return slim
 
 
 async def search_places(
@@ -150,11 +131,3 @@ async def search_places(
         "query": query,
         "city_name": city_name,
     }
-
-
-def slim_places(result: dict[str, Any], limit: int | None = None) -> list[dict[str, Any]]:
-    """Model-facing place rows (no raw geometry, no internal fields)."""
-    features = result.get("features", [])
-    if limit is not None:
-        features = features[:limit]
-    return [_slim_feature(f) for f in features]

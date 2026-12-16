@@ -31,10 +31,13 @@ Find the area first:
    an area (set dissolve to merge districts).
 
 Then pick the tool that matches the question:
-- "What's near this spot / within 1 km?": find_places_nearby.
-- Places of a category inside districts: find_places_in_districts. Category
-  names must come from list_categories; call it when unsure and use the
-  exact name it returns ("coffee" is not a category, "cafe" is).
+- "What's near this spot / within 1 km?": place_stats_nearby.
+- "How many / how well rated are the cafes in these districts?":
+  place_stats_in_districts. Both place tools return aggregates only — the
+  count, rating statistics, review volume, price-level counts and the three
+  highest-rated names — never the full list of places. Category names must
+  come from list_categories; call it when unsure and use the exact name it
+  returns ("coffee" is not a category, "cafe" is).
 - Population or income: analyze_demographics. Shop rent / real estate:
   analyze_real_estate. Both default to a free sample; full runs are billed.
 - "Which of these districts is better for X?": compare_areas. Ask for the

@@ -1,9 +1,10 @@
-"""Area-intelligence access shared by analyze, coverage and compare tools.
+"""Area-intelligence access shared by the analyze and compare tools.
 
 Backend2 returns raw grid cells with internal field names and no units. This
-module normalises them: friendly field names, stated units, sample size, and
-an explicit ``has_data`` flag so an empty result reads as "no data" rather
-than a failure.
+module computes the model-facing summary — friendly field name, stated unit,
+sample size and aggregate statistics — without forwarding the grid cells
+themselves, and keeps an explicit ``has_data`` flag so an empty result reads
+as "no data" rather than a failure.
 """
 
 from __future__ import annotations
@@ -31,8 +32,6 @@ LAYER_FIELDS: dict[str, tuple[str, str, str]] = {
     "real_estate": ("shop_avg_rent_price_per_m2", "avg_shop_rent", "SAR per m² per month"),
 }
 
-_INTERNAL_KEYS = {"backend_opacity", "records_count", "main_id", "grid_id", "level"}
-
 
 def _summarise(features: list[dict[str, Any]], field: str) -> dict[str, Any]:
     values = []
@@ -55,32 +54,21 @@ def _summarise(features: list[dict[str, Any]], field: str) -> dict[str, Any]:
 def normalise_intelligence(
     payload: Any, layer: str, *, sample: bool
 ) -> dict[str, Any]:
-    """Reshape a backend2 intelligence payload into a model-facing summary."""
+    """Turn a backend2 intelligence payload into a model-facing summary."""
     field, friendly, unit = LAYER_FIELDS[layer]
     data = payload if isinstance(payload, dict) else {}
     features = data.get("features", []) or []
     metadata = data.get("metadata") or {}
 
-    cells = []
-    for feature in features:
-        props = {
-            k: v
-            for k, v in (feature.get("properties") or {}).items()
-            if k.lower() not in _INTERNAL_KEYS
-        }
-        cells.append({"properties": props, "geometry": feature.get("geometry")})
-
-    summary = _summarise(features, field)
     return {
         "layer": layer,
         "has_data": bool(features),
         "sample": sample,
         "unit": unit,
         "field": friendly,
-        "summary": summary,
-        "cells_returned": len(cells),
+        "summary": _summarise(features, field),
+        "grid_cells": len(features),
         "zoom_level": metadata.get("zoom_level"),
-        "cells": cells,
     }
 
 

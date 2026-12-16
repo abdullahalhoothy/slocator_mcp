@@ -22,6 +22,7 @@ from typing import Any
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
+from .aggregates import summarise_places
 from .annotations import read_only
 from .context import DEFAULT_COUNTRY, ToolContext, require_city
 from .districts import fetch_district, public_district
@@ -60,7 +61,7 @@ def _layer_view(layer: dict[str, Any]) -> dict[str, Any]:
     not the district's population. Saying that in the row stops a reader
     comparing 52k against 167k as if it meant anything.
     """
-    view = {k: v for k, v in layer.items() if k != "cells"}
+    view = dict(layer)
     error = view.pop("error", None)
     if error:
         # A failed lookup is not a coverage gap: "has_data: false" would read
@@ -107,10 +108,10 @@ async def _one_district(
                 ctx, placeholder, boolean_query=category, city_name=city,
                 country_name=country_name, district_ids=[district_id],
             )
-            # The backend's own count; no derived rating or price statistics.
             competitors = {
                 "total_count": found.get("total_count"),
                 "complete": found.get("complete"),
+                "summary": summarise_places(found.get("features") or []),
             }
         except ToolError as error:
             competitors["note"] = f"Competitor lookup failed: {error}"

@@ -76,9 +76,10 @@ deployed, and no write tools (deliberate — ChatGPT consumer tiers are read-onl
 
 ## Costs
 
-`analyze_area` and `find_places` run backend2's normal purchase logic, so they
-consume the user's credits exactly as the web app does. Credit failures are
-returned to the model as tool errors so it can report them rather than retry.
+`analyze_demographics`, `analyze_real_estate` and the place-stat tools run
+backend2's normal purchase logic, so they consume the user's credits exactly
+as the web app does. Credit failures are returned to the model as tool errors
+so it can report them rather than retry.
 
 ## Run locally
 

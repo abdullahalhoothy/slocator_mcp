@@ -13,6 +13,7 @@ import json
 import pytest
 from fastmcp.exceptions import ToolError
 
+from slocator_mcp.tools.aggregates import summarise_places
 from slocator_mcp.tools.analyze_area import _finish
 from slocator_mcp.tools.area_boundaries import fit_boundaries
 from slocator_mcp.tools.categories import (
@@ -21,9 +22,9 @@ from slocator_mcp.tools.categories import (
 )
 from slocator_mcp.tools.compare_areas import _layer_view, derive_coverage
 from slocator_mcp.tools.context import require_city, sanitize_message
-from slocator_mcp.tools.find_places import _shape_result
 from slocator_mcp.tools.geo import validate_polygons
 from slocator_mcp.tools.intelligence import normalise_intelligence
+from slocator_mcp.tools.place_stats import _shape_result
 from slocator_mcp.tools.places import search_places
 
 # --- categories -------------------------------------------------------------
@@ -122,7 +123,7 @@ def test_boundaries_that_cannot_fit_fail_rather_than_lose_geometry():
 
 # --- intelligence normalisation ---------------------------------------------
 
-def test_normalise_intelligence_strips_internal_fields_and_states_units():
+def test_normalise_intelligence_summarises_without_returning_grid_cells():
     payload = {
         "features": [
             {
@@ -138,15 +139,14 @@ def test_normalise_intelligence_strips_internal_fields_and_states_units():
     assert result["has_data"] is True
     assert result["unit"] == "people per grid cell"
     assert result["summary"]["total"] == 120
-    props = result["cells"][0]["properties"]
-    assert "backend_opacity" not in props
-    assert "Main_ID" not in props
+    assert result["grid_cells"] == 1
+    assert "cells" not in result
 
 
 def test_normalise_intelligence_empty_is_explicit_no_data():
     result = normalise_intelligence({"features": []}, "income", sample=True)
     assert result["has_data"] is False
-    assert result["cells_returned"] == 0
+    assert result["grid_cells"] == 0
 
 
 # --- validation & sanitisation ----------------------------------------------
@@ -195,10 +195,8 @@ def test_layer_view_labels_sample_totals_as_indicative():
             "sample": True,
             "unit": "people per grid cell",
             "summary": {"cells_with_data": 2, "total": 51993.0},
-            "cells": [{"properties": {}}],
         }
     )
-    assert "cells" not in view
     assert view["unit"] == "people per grid cell"
     assert "not a district total" in view["note"]
 
@@ -345,36 +343,96 @@ def test_layers_without_data_are_reported_as_no_data():
     assert "No data" in result["note"]
 
 
-def test_a_limit_truncated_list_is_not_reported_as_complete():
+def test_place_stats_return_aggregates_not_rows():
     shaped = _shape_result(
         {
-            "features": [{"properties": {"name": "A", "primaryType": "cafe"}}],
-            "total_count": 34,
+            "features": [
+                {"properties": {"name": "A", "rating": 4.0,
+                                "user_ratings_total": 120,
+                                "priceLevel": "2"}},
+                {"properties": {"name": "B", "rating": 5.0,
+                                "user_ratings_total": 30,
+                                "priceLevel": "1"}},
+                {"properties": {"name": "C"}},
+            ],
+            "total_count": 3,
             "complete": True,
             "progress": 100,
             "query": "cafe",
             "city_name": "Riyadh",
-        },
-        limit=1,
+        }
     )
 
-    assert shaped["dataset_complete"] is True
-    assert shaped["complete"] is False
-    assert "Showing 1 of 34" in shaped["note"]
-
-
-def test_a_fully_returned_list_is_reported_as_complete():
-    shaped = _shape_result(
-        {
-            "features": [{"properties": {"name": "A", "primaryType": "cafe"}}],
-            "total_count": 1,
-            "complete": True,
-            "progress": 100,
-            "query": "cafe",
-            "city_name": "Riyadh",
-        },
-        limit=10,
-    )
-
+    assert "features" not in shaped
+    assert "places" not in shaped
+    assert shaped["total_count"] == 3
     assert shaped["complete"] is True
-    assert shaped["note"] is None
+    assert shaped["places_counted"] == 3
+    assert shaped["rating"]["mean"] == 4.5
+    assert shaped["top_rated"][0]["name"] == "B"
+    assert "note" not in shaped
+
+
+def test_place_stats_say_so_when_the_dataset_is_still_loading():
+    shaped = _shape_result(
+        {
+            "features": [{"properties": {"name": "A", "rating": 4.0}}],
+            "total_count": 34,
+            "complete": False,
+            "progress": 40,
+            "query": "cafe",
+            "city_name": "Riyadh",
+        }
+    )
+
+    assert shaped["complete"] is False
+    assert "partial" in shaped["note"]
+
+
+def test_summarise_places_excludes_unrated_places_from_the_mean():
+    summary = summarise_places(
+        [
+            {"properties": {"name": "A", "rating": 4.0}},
+            {"properties": {"name": "B", "rating": 5.0}},
+            {"properties": {"name": "C"}},
+        ]
+    )
+
+    assert summary["places_counted"] == 3
+    assert summary["rating"]["rated"] == 2
+    assert summary["rating"]["mean"] == 4.5
+    assert summary["rating"]["distribution"]["4-4.5"] == 1
+    assert summary["rating"]["distribution"]["4.5-5"] == 1
+
+
+def test_summarise_places_reports_missing_values_explicitly():
+    summary = summarise_places(
+        [
+            {"properties": {"name": "A", "priceLevel": "2"}},
+            {"properties": {"name": "B"}},
+            {"properties": {"name": "C", "priceLevel": ""}},
+        ]
+    )
+
+    assert summary["rating"] is None
+    assert summary["reviews"] is None
+    assert summary["price_level"] == {"counts": {"2": 1}, "unknown": 2}
+
+
+def test_top_rated_places_break_rating_ties_by_review_volume():
+    summary = summarise_places(
+        [
+            {"properties": {"name": "Small", "rating": 5.0,
+                            "user_ratings_total": 4}},
+            {"properties": {"name": "Big", "rating": 5.0,
+                            "user_ratings_total": 800}},
+            {"properties": {"name": "Mid", "rating": 4.6,
+                            "user_ratings_total": 50}},
+            {"properties": {"name": "Unrated", "user_ratings_total": 5}},
+            {"properties": {"name": "Fourth", "rating": 4.1}},
+        ]
+    )
+
+    assert [place["name"] for place in summary["top_rated"]] == [
+        "Big", "Small", "Mid"
+    ]
