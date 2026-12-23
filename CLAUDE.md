@@ -105,3 +105,17 @@ if contours_minutes:
 ## Scope
 
 These rules apply to all new code written for the project unless explicitly overridden by the user.
+
+## Branches: the owner squash-merges, so branch from dev
+The owner squash-merges pull requests. So every new branch starts from the latest `origin/dev` (`origin/main` in
+repositories with no `dev`): `git fetch origin` then `git switch -c <name> --no-track origin/dev`. Never start a
+branch from another feature branch, even one whose pull request is still open, and never from whatever branch the
+folder happens to be on. A branch built on another branch conflicts as soon as the lower one is squash-merged,
+because `dev` then holds the same changes under a different commit.
+- If a feature truly needs code that is not merged yet, say so before starting, and name the pull request it waits
+  on in its own pull request's description.
+- After the lower pull request is squash-merged, first check that `dev`'s files equal the lower branch's last commit
+  (`git diff <lower branch's last commit> origin/dev` is empty) and that the upper branch contains that commit. Then
+  `git merge -s ours origin/dev` into the upper branch: it keeps the upper branch's files exactly. Do not take the
+  upper side only for conflicts: git's automatic merge can paste `dev`'s copy of moved code a second time without
+  reporting a conflict. Check that `git diff <its last pushed commit> HEAD` is empty, then push normally (no force-push).
