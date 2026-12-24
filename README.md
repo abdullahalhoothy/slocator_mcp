@@ -31,30 +31,32 @@ the standard port, so the URL must be `https://mcp.s-locator.com/mcp` with no
 custom port — Claude rejects a URL that names one, and cannot reach private
 networks or VPNs.
 
-**Free / Pro / Max / Ultra** — Customize → Connectors → **Add** → **Add custom
-connector**, then:
+**Claude (every plan)** — S Locator is listed in the Connectors directory:
+Customize → Connectors → **S Locator** → **Connect to Claude** (or the listing at
+`https://claude.ai/plugins/id/plugin_012guH2Ten3qx3Wq4s9ihsHu`), then sign in
+with the S Locator account. No server URL or client ID to enter.
+
+**Team / Enterprise** — an Owner adds it once under Organization settings →
+Connectors; members then connect with their own account.
+
+**Claude Code** — connectors added in claude.ai appear automatically; otherwise
+`claude mcp add --transport http slocator https://mcp.s-locator.com/mcp`, then
+sign in with `/mcp`.
+
+**ChatGPT, Codex, Cursor, GitHub Copilot and other MCP clients** — add a remote
+MCP server with the same URL and OAuth (dynamic client registration):
 
 | Field | Value |
 |---|---|
 | Name | S Locator |
 | MCP server URL | `https://mcp.s-locator.com/mcp` |
-| Authentication | **Sign in now** |
+| Authentication | **OAuth 2.1** — sign in with the S Locator account |
 | OAuth client | **Register automatically** (dynamic client registration) |
-
-Then **Add**, **Connect**, and sign in with the S Locator account.
-
-**Team / Enterprise** — an Owner adds it once under Organization settings →
-Connectors (Add → Custom → Web); members then connect with their own account.
-
-**Claude Code** — connectors added in claude.ai appear automatically; otherwise
-`claude mcp add --transport http slocator https://mcp.s-locator.com/mcp`.
-
-**ChatGPT** — add a custom MCP server with the same URL.
 
 Two things this server does not do, both by design:
 
 - **Client ID Metadata Documents** ("Use Claude's published identity"). The
-  connector dialog's recommended option requires it, so pick **Register
+  custom-connector dialog's recommended option requires it, so pick **Register
   automatically** instead. FastMCP has the plumbing if this becomes worth adding.
 - **Lazy authentication** ("Sign in when needed"). Every request is authenticated,
   so the user must sign in before the connector becomes usable.
@@ -63,16 +65,17 @@ A plugin package — the same URL plus a skill, for one-click install from a
 marketplace — can be added later; nothing in the server depends on one.
 
 **Directory listing** — every tool declares a human-readable `title` and MCP
-`annotations`. The four lookup tools are `readOnlyHint: true`; `analyze_area` is
-`readOnlyHint: false` because a non-sample run consumes the user's credits, so
-clients warn before calling it. Those hints must stay truthful: directory review
-compares them against the tool descriptions.
+`annotations`. The nine lookup tools are `readOnlyHint: true`; `analyze_demographics`
+and `analyze_real_estate` are `readOnlyHint: false` because a non-sample run
+consumes the user's credits, so clients warn before calling them. Those hints
+must stay truthful: directory review compares them against the tool descriptions.
 
 ## Status
 
-Read-only v1 is implemented and tested: five tools, a resource server with no
-credentials of its own, and the OAuth flow served by `auth-service`. Not yet
-deployed, and no write tools (deliberate — ChatGPT consumer tiers are read-only).
+Read-only v1 is implemented and tested: eleven tools, a resource server with no
+credentials of its own, and the OAuth flow served by `auth-service`. It is listed
+in Claude's Connectors directory. No write tools (deliberate — ChatGPT consumer
+tiers are read-only).
 
 ## Costs
 
@@ -109,6 +112,7 @@ read from the environment and there is no secrets directory.
 | `authorization_server_url` | `auth-service`; also where tokens are introspected. |
 | `backend_url` | `backend2` base URL. |
 | `website_url` | Marketing site advertised in `serverInfo` and directory listings. |
+| `app_base_url` | Product web app; supplies the logo shown on the `/docs` page. |
 | `port` | Listen port. |
 | `max_result_chars` | Tool result budget, default 30,000. |
 | `scopes` | Advertised scopes, default `mcp:read`. |
@@ -138,7 +142,9 @@ Firebase's own refresh endpoint.
 `docs/mcp-connector.md` is the connector guide, and this service renders it at
 `/docs` so publishing documentation never depends on another repository's deploy.
 The page is generated once at startup: edit the markdown, redeploy, done. The
-markdown keeps a YAML header for other tools; the renderer strips it.
+markdown keeps a YAML header for other tools; the renderer strips it. The page is
+branded like the connector sign-in page (same palette, card and typeface) and
+takes its logo from `app_base_url`.
 
 `service_documentation_url` in `config.json` may override the published location.
 Left empty, it resolves to `<public_base_url>/docs`, which is what the protected
