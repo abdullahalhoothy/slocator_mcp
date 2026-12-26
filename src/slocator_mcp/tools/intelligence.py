@@ -29,7 +29,7 @@ LAYER_FIELDS: dict[str, tuple[str, str, str]] = {
     "population": ("Population_Count", "population", "people per grid cell"),
     # backend2 never states income's unit, so say so rather than guess at SAR.
     "income": ("income", "income", "unit not documented by the platform"),
-    "real_estate": ("shop_avg_rent_price_per_m2", "avg_shop_rent", "SAR per m² per month"),
+    "real_estate": ("shop_rent_typical", "typical_shop_rent", "SAR per m² a year"),
 }
 
 
