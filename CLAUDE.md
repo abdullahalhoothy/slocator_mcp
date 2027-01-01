@@ -1,5 +1,23 @@
 # CLAUDE.md
 
+## Read the handbook first
+Before each kind of work below, read its file in the S-Locator handbook, `F:\git\s_locator\company_documents\handbook\`,
+and follow it. Read only the files that match the task.
+
+| Work | Read first |
+|---|---|
+| Screens, layout, text on screen | `ui.md` and `ux.md` |
+| Research, comparing ways to build something | `researcher.md` |
+| Prices, plans, what to charge | `pricing.md` |
+| Paid APIs, test runs that spend money, running costs | `cost.md` |
+| Page speed, phone performance | `speed_reviewer.md` |
+| Whether a new feature or idea is worth doing | `challenger.md`, then `product_fit.md` (its own feature or part of one we have) |
+| Shaping an idea into a plan | `pm.md` |
+| Sign-ups, first use, turning users into payers | `plg.md` |
+| Website pages, llms.txt, being found by AI assistants | `geo_aeo.md` |
+| The MCP server (`slocator_mcp`) | `mcp_builder.md` |
+| Launch visuals, images, brand | `visuals.md` |
+
 Guidance for Claude Code when working in this repository.
 
 ## Check what already exists before suggesting or building
