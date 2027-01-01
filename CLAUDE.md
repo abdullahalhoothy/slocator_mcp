@@ -2,6 +2,13 @@
 
 Guidance for Claude Code when working in this repository.
 
+## Check what already exists before suggesting or building
+Before suggesting, designing or building anything, search the latest `origin/dev` (`origin/main` in a repository
+with no `dev`) for what already does it, in this repository and in the repositories it works with (their checkouts
+are in `F:\git`). Check `dev` only, not `main` as well. List what you found, with file and line, then shape the idea
+as a change to that, so it fits what exists instead of adding a new or duplicate piece. Never say something exists or
+is missing from memory, notes, a summary or an old branch: look at the code on `dev` first.
+
 ## Fail-Fast First
 
 Write code that fails immediately on unexpected input instead of silently recovering.
